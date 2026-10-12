@@ -1,0 +1,9 @@
+# Dependencias para las 10 prácticas de Inteligencia Artificial (basadas en IA.io)
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.5
+matplotlib>=3.9
+nltk>=3.9
+pypdf>=5.0
+fpdf2>=2.8
+opencv-python>=4.10

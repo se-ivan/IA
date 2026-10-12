@@ -1,0 +1,16 @@
+# Sistema y editores
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.log
+
+# Python y entornos virtuales
+.venv/
+.venv*/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
