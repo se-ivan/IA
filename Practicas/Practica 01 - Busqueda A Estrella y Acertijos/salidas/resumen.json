@@ -1,0 +1,255 @@
+{
+  "arriero_astar": {
+    "cruces_optimos": 7,
+    "expandidos_astar": 10,
+    "expandidos_bfs": 10,
+    "poda_e0": [
+      {
+        "accion": "A →",
+        "valida": false,
+        "motivo": "Coyote (L) y cabra (C) quedan solos"
+      },
+      {
+        "accion": "A+L →",
+        "valida": false,
+        "motivo": "Cabra (C) y maíz (M) quedan solos"
+      },
+      {
+        "accion": "A+C →",
+        "valida": true,
+        "motivo": "Ambas orillas seguras"
+      },
+      {
+        "accion": "A+M →",
+        "valida": false,
+        "motivo": "Coyote (L) y cabra (C) quedan solos"
+      }
+    ],
+    "pasos": [
+      {
+        "codigo": "E0",
+        "accion": "(inicio)",
+        "estado": "[ A L C M | —       ] ◄",
+        "g": 0,
+        "h": 3,
+        "f": 3
+      },
+      {
+        "codigo": "E1",
+        "accion": "A+C →",
+        "estado": "[ L M     | A C     ] ►",
+        "g": 1,
+        "h": 2,
+        "f": 3
+      },
+      {
+        "codigo": "E2",
+        "accion": "A ←",
+        "estado": "[ A L M   | C       ] ◄",
+        "g": 2,
+        "h": 2,
+        "f": 4
+      },
+      {
+        "codigo": "E3",
+        "accion": "A+L →",
+        "estado": "[ M       | A L C   ] ►",
+        "g": 3,
+        "h": 1,
+        "f": 4
+      },
+      {
+        "codigo": "E4",
+        "accion": "A+C ←",
+        "estado": "[ A C M   | L       ] ◄",
+        "g": 4,
+        "h": 2,
+        "f": 6
+      },
+      {
+        "codigo": "E5",
+        "accion": "A+M →",
+        "estado": "[ C       | A L M   ] ►",
+        "g": 5,
+        "h": 1,
+        "f": 6
+      },
+      {
+        "codigo": "E6",
+        "accion": "A ←",
+        "estado": "[ A C     | L M     ] ◄",
+        "g": 6,
+        "h": 1,
+        "f": 7
+      },
+      {
+        "codigo": "E*",
+        "accion": "A+C →",
+        "estado": "[ —       | A L C M ] ►",
+        "g": 7,
+        "h": 0,
+        "f": 7
+      }
+    ],
+    "ejercicios_parte_7": {
+      "E2": {
+        "g": 2,
+        "h": 2,
+        "f": 4
+      },
+      "E3_A_solo_valido": false,
+      "E3_A_solo_motivo": "Coyote (L) y cabra (C) quedan solos",
+      "E5_h": 1
+    }
+  },
+  "maridos_celosos": {
+    "viajes_optimos": 11,
+    "estados_explorados": 37,
+    "espacio_bruto": 128,
+    "pasos": [
+      {
+        "accion": "—",
+        "izq": "H1 H2 H3 W1 W2 W3",
+        "der": "—",
+        "bote": "L"
+      },
+      {
+        "accion": "H1, W1 →",
+        "izq": "H2 H3 W2 W3",
+        "der": "H1 W1",
+        "bote": "R"
+      },
+      {
+        "accion": "H1 ←",
+        "izq": "H1 H2 H3 W2 W3",
+        "der": "W1",
+        "bote": "L"
+      },
+      {
+        "accion": "W2, W3 →",
+        "izq": "H1 H2 H3",
+        "der": "W1 W2 W3",
+        "bote": "R"
+      },
+      {
+        "accion": "W1 ←",
+        "izq": "H1 H2 H3 W1",
+        "der": "W2 W3",
+        "bote": "L"
+      },
+      {
+        "accion": "H2, H3 →",
+        "izq": "H1 W1",
+        "der": "H2 H3 W2 W3",
+        "bote": "R"
+      },
+      {
+        "accion": "H2, W2 ←",
+        "izq": "H1 H2 W1 W2",
+        "der": "H3 W3",
+        "bote": "L"
+      },
+      {
+        "accion": "H1, H2 →",
+        "izq": "W1 W2",
+        "der": "H1 H2 H3 W3",
+        "bote": "R"
+      },
+      {
+        "accion": "W3 ←",
+        "izq": "W1 W2 W3",
+        "der": "H1 H2 H3",
+        "bote": "L"
+      },
+      {
+        "accion": "W1, W2 →",
+        "izq": "W3",
+        "der": "H1 H2 H3 W1 W2",
+        "bote": "R"
+      },
+      {
+        "accion": "H3 ←",
+        "izq": "H3 W3",
+        "der": "H1 H2 W1 W2",
+        "bote": "L"
+      },
+      {
+        "accion": "H3, W3 →",
+        "izq": "—",
+        "der": "H1 H2 H3 W1 W2 W3",
+        "bote": "R"
+      }
+    ]
+  },
+  "puente_linterna": {
+    "tiempo_optimo_min": 17,
+    "estados_expandidos": 26,
+    "ramas_podadas_tiempo": 31,
+    "pasos": [
+      {
+        "accion": "A + B →",
+        "delta_t": 2,
+        "acumulado": 2,
+        "lado_lejano": [
+          "A",
+          "B"
+        ]
+      },
+      {
+        "accion": "A ←",
+        "delta_t": 1,
+        "acumulado": 3,
+        "lado_lejano": [
+          "B"
+        ]
+      },
+      {
+        "accion": "C + D →",
+        "delta_t": 10,
+        "acumulado": 13,
+        "lado_lejano": [
+          "B",
+          "C",
+          "D"
+        ]
+      },
+      {
+        "accion": "B ←",
+        "delta_t": 2,
+        "acumulado": 15,
+        "lado_lejano": [
+          "C",
+          "D"
+        ]
+      },
+      {
+        "accion": "A + B →",
+        "delta_t": 2,
+        "acumulado": 17,
+        "lado_lejano": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ]
+      }
+    ]
+  },
+  "flavio_josefo": {
+    "n7_k2": {
+      "sobreviviente": 7,
+      "eliminados": [
+        2,
+        4,
+        6,
+        1,
+        5,
+        3
+      ]
+    },
+    "n41_k2": {
+      "sobreviviente": 19,
+      "coinciden_tres_metodos": true
+    }
+  }
+}
