@@ -1,0 +1,68 @@
+{
+  "ejemplos_gini": {
+    "nodo_puro_100_0": 0.0,
+    "nodo_mixto_50_50": 0.5,
+    "nodo_desbalanceado_90_10": 0.18,
+    "raiz_iris_50_50_50": 0.6667
+  },
+  "primera_division_iris": {
+    "regla": "petal width (cm) <= 0.8",
+    "izq": [
+      50,
+      0,
+      0
+    ],
+    "der": [
+      0,
+      50,
+      50
+    ],
+    "gini_izq": 0.0,
+    "gini_der": 0.5,
+    "ganancia_gini": 0.3333
+  },
+  "iris_test_accuracy": 0.9333,
+  "iris_confusion_matrix": [
+    [
+      15,
+      0,
+      0
+    ],
+    [
+      0,
+      12,
+      3
+    ],
+    [
+      0,
+      0,
+      15
+    ]
+  ],
+  "iris_profundidad_cv5": {
+    "1": 0.6667,
+    "2": 0.9429,
+    "3": 0.9524,
+    "4": 0.9429,
+    "5": 0.9429,
+    "6": 0.9429,
+    "7": 0.9429,
+    "8": 0.9429,
+    "9": 0.9429,
+    "10": 0.9429
+  },
+  "phaser": {
+    "n_muestras": 300,
+    "test_accuracy": 0.9833,
+    "confusion_matrix": [
+      [
+        43,
+        0
+      ],
+      [
+        1,
+        16
+      ]
+    ]
+  }
+}
