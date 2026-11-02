@@ -1,0 +1,40 @@
+{
+  "n_pacientes": 300,
+  "coincidencia_manual_vs_sklearn": 1.0,
+  "mejor_k_cv5": 15,
+  "f1_cv5_por_k": {
+    "1": 0.7352,
+    "3": 0.7821,
+    "5": 0.75,
+    "7": 0.7488,
+    "9": 0.7708,
+    "11": 0.7638,
+    "15": 0.788
+  },
+  "comparativa_escalado": {
+    "sin_scaler": {
+      "accuracy": 0.5867,
+      "f1": 0.1622
+    },
+    "con_scaler": {
+      "accuracy": 0.8,
+      "f1": 0.6512
+    }
+  },
+  "predicciones_nuevos_pacientes": [
+    {
+      "glucosa": 142.0,
+      "imc": 31.5,
+      "edad": 55,
+      "prediccion_alto_riesgo": 1,
+      "probabilidad_alto_riesgo": 0.9333
+    },
+    {
+      "glucosa": 92.0,
+      "imc": 22.8,
+      "edad": 30,
+      "prediccion_alto_riesgo": 0,
+      "probabilidad_alto_riesgo": 0.0
+    }
+  ]
+}
