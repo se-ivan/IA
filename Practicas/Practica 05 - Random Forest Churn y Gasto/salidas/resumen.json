@@ -1,0 +1,81 @@
+{
+  "tasa_churn": 0.236,
+  "modelo_base": {
+    "roc_auc": 0.6575,
+    "oob_score": 0.6973,
+    "confusion_matrix": [
+      [
+        123,
+        68
+      ],
+      [
+        26,
+        33
+      ]
+    ],
+    "importancias": {
+      "meses_antiguedad": 0.3996,
+      "horas_mes": 0.3264,
+      "tickets_soporte": 0.151,
+      "precio_plan": 0.0736,
+      "usa_app": 0.0494
+    }
+  },
+  "umbrales": {
+    "0.3": {
+      "precision": 0.291,
+      "recall": 0.864,
+      "f1": 0.436
+    },
+    "0.5": {
+      "precision": 0.327,
+      "recall": 0.559,
+      "f1": 0.412
+    },
+    "0.7": {
+      "precision": 0.448,
+      "recall": 0.22,
+      "f1": 0.295
+    }
+  },
+  "regresion_gasto": {
+    "mae": 6.756,
+    "r2": 0.6044
+  },
+  "ejercicios_seccion_13": {
+    "ejercicio_1_n_estimators": {
+      "10": {
+        "roc_auc": 0.624,
+        "tiempo_ms": 12.6
+      },
+      "400": {
+        "roc_auc": 0.6585,
+        "tiempo_ms": 199.4
+      }
+    },
+    "ejercicio_2_max_depth": {
+      "3": {
+        "train_accuracy": 0.696,
+        "test_accuracy": 0.592,
+        "brecha": 0.104
+      },
+      "30": {
+        "train_accuracy": 0.996,
+        "test_accuracy": 0.668,
+        "brecha": 0.328
+      }
+    },
+    "ejercicio_3_class_weight": {
+      "sin_balanced": {
+        "precision_pos": 0.375,
+        "recall_pos": 0.1525,
+        "f1_pos": 0.2169
+      },
+      "con_balanced": {
+        "precision_pos": 0.3267,
+        "recall_pos": 0.5593,
+        "f1_pos": 0.4125
+      }
+    }
+  }
+}
