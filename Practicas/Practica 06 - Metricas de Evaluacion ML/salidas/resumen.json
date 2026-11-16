@@ -1,0 +1,119 @@
+{
+  "verificacion_manual_vs_sklearn_ok": true,
+  "escenarios_y_ejercicio_1": {
+    "Ejemplo base (apunte)": {
+      "TP": 15,
+      "TN": 70,
+      "FP": 10,
+      "FN": 5,
+      "accuracy": 0.85,
+      "precision": 0.6,
+      "recall": 0.75,
+      "f1": 0.6667,
+      "especificidad": 0.875,
+      "mcc": 0.5774
+    },
+    "Escenario 1: Conservador": {
+      "TP": 5,
+      "TN": 75,
+      "FP": 5,
+      "FN": 15,
+      "accuracy": 0.8,
+      "precision": 0.5,
+      "recall": 0.25,
+      "f1": 0.3333,
+      "especificidad": 0.9375,
+      "mcc": 0.25
+    },
+    "Escenario 2: Agresivo": {
+      "TP": 18,
+      "TN": 50,
+      "FP": 30,
+      "FN": 2,
+      "accuracy": 0.68,
+      "precision": 0.375,
+      "recall": 0.9,
+      "f1": 0.5294,
+      "especificidad": 0.625,
+      "mcc": 0.4203
+    },
+    "Escenario 3: Balanceado": {
+      "TP": 17,
+      "TN": 70,
+      "FP": 10,
+      "FN": 3,
+      "accuracy": 0.87,
+      "precision": 0.6296,
+      "recall": 0.85,
+      "f1": 0.7234,
+      "especificidad": 0.875,
+      "mcc": 0.6532
+    },
+    "Ejercicio 1 (apunte)": {
+      "TP": 10,
+      "TN": 60,
+      "FP": 20,
+      "FN": 10,
+      "accuracy": 0.7,
+      "precision": 0.3333,
+      "recall": 0.5,
+      "f1": 0.4,
+      "especificidad": 0.75,
+      "mcc": 0.2182
+    }
+  },
+  "desbalanceado_90_10": {
+    "modelo_trivial": {
+      "TP": 0,
+      "TN": 320,
+      "FP": 0,
+      "FN": 40,
+      "accuracy": 0.8889,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "especificidad": 1.0,
+      "mcc": 0.0
+    },
+    "mlp_roc_auc": 0.9408,
+    "mlp_pr_auc": 0.885,
+    "mlp_por_umbral": {
+      "0.5": {
+        "TP": 29,
+        "TN": 320,
+        "FP": 0,
+        "FN": 11,
+        "accuracy": 0.9694,
+        "precision": 1.0,
+        "recall": 0.725,
+        "f1": 0.8406,
+        "especificidad": 1.0,
+        "mcc": 0.8372
+      },
+      "0.3": {
+        "TP": 32,
+        "TN": 319,
+        "FP": 1,
+        "FN": 8,
+        "accuracy": 0.975,
+        "precision": 0.9697,
+        "recall": 0.8,
+        "f1": 0.8767,
+        "especificidad": 0.9969,
+        "mcc": 0.8679
+      },
+      "0.2": {
+        "TP": 33,
+        "TN": 318,
+        "FP": 2,
+        "FN": 7,
+        "accuracy": 0.975,
+        "precision": 0.9429,
+        "recall": 0.825,
+        "f1": 0.88,
+        "especificidad": 0.9938,
+        "mcc": 0.8685
+      }
+    }
+  }
+}
