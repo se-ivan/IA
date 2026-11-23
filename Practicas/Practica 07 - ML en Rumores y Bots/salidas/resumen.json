@@ -1,0 +1,81 @@
+{
+  "similitud_coseno": {
+    "matriz": [
+      [
+        1.0,
+        0.9449,
+        0.0,
+        1.0
+      ],
+      [
+        0.9449,
+        1.0,
+        0.0,
+        0.9449
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.9449,
+        0.0,
+        1.0
+      ]
+    ],
+    "origen_timeline": "@ana"
+  },
+  "knn_bot_humano": {
+    "distancias_a_N": {
+      "H1": 36.996,
+      "H2": 36.546,
+      "B1": 2.062,
+      "B2": 3.042
+    },
+    "prediccion_N": "bot"
+  },
+  "arbol_protocolo": {
+    "reglas": "|--- coseno_alto <= 0.50\n|   |--- class: ignora\n|--- coseno_alto >  0.50\n|   |--- muchos_seguidores <= 0.50\n|   |   |--- es_bot <= 0.50\n|   |   |   |--- class: amplifica_leve\n|   |   |--- es_bot >  0.50\n|   |   |   |--- class: amplifica_masa\n|   |--- muchos_seguidores >  0.50\n|   |   |--- class: amplifica_inf",
+    "prediccion_caso_1_0_1": "amplifica_inf"
+  },
+  "regresion_alcance": {
+    "beta_0": 18.75,
+    "beta_minutos": 1.875,
+    "beta_bots": 15.0,
+    "alcance_60min_0_bots": 131.2,
+    "alcance_60min_10_bots": 281.2
+  },
+  "pipeline_encadenado": [
+    {
+      "cuenta": "@bot_clon_99",
+      "coseno": 1.0,
+      "clasificacion_knn": "bot",
+      "seguidores": 120,
+      "accion_protocolo": "amplifica_masa"
+    },
+    {
+      "cuenta": "@lider_campus",
+      "coseno": 0.945,
+      "clasificacion_knn": "humano",
+      "seguidores": 8500,
+      "accion_protocolo": "amplifica_inf"
+    },
+    {
+      "cuenta": "@alumno_cafe",
+      "coseno": 0.0,
+      "clasificacion_knn": "humano",
+      "seguidores": 300,
+      "accion_protocolo": "ignora"
+    },
+    {
+      "cuenta": "@alumno_duda",
+      "coseno": 0.866,
+      "clasificacion_knn": "humano",
+      "seguidores": 240,
+      "accion_protocolo": "amplifica_leve"
+    }
+  ]
+}
