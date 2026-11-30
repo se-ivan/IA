@@ -1,0 +1,156 @@
+{
+  "documentos_txt": {
+    "01_regla_voto_campus.txt": {
+      "palabras": 44,
+      "oraciones": 3
+    },
+    "02_quejas_alumnos_voto.txt": {
+      "palabras": 42,
+      "oraciones": 3
+    },
+    "03_desmentido_restriccion_voto.txt": {
+      "palabras": 41,
+      "oraciones": 3
+    },
+    "04_intro_agentes_ia.txt": {
+      "palabras": 38,
+      "oraciones": 2
+    },
+    "05_ml_clasico_modelos.txt": {
+      "palabras": 44,
+      "oraciones": 2
+    },
+    "06_redes_neuronales_ia.txt": {
+      "palabras": 34,
+      "oraciones": 2
+    }
+  },
+  "documentos_pdf_chars": {
+    "01_boletin_encuesta_voto.pdf": 203,
+    "02_guia_rapida_ia_ml.pdf": 235
+  },
+  "tokens_limpios_total": 182,
+  "vocabulario_unico": 143,
+  "top_palabras": [
+    {
+      "palabra": "votar",
+      "frecuencia": 6
+    },
+    {
+      "palabra": "encuesta",
+      "frecuencia": 5
+    },
+    {
+      "palabra": "no",
+      "frecuencia": 5
+    },
+    {
+      "palabra": "estudiantil",
+      "frecuencia": 4
+    },
+    {
+      "palabra": "cuentas",
+      "frecuencia": 4
+    },
+    {
+      "palabra": "pueden",
+      "frecuencia": 4
+    },
+    {
+      "palabra": "voto",
+      "frecuencia": 4
+    },
+    {
+      "palabra": "campus",
+      "frecuencia": 3
+    },
+    {
+      "palabra": "oficial",
+      "frecuencia": 2
+    },
+    {
+      "palabra": "institucional",
+      "frecuencia": 2
+    },
+    {
+      "palabra": "alumnos",
+      "frecuencia": 2
+    },
+    {
+      "palabra": "restricción",
+      "frecuencia": 2
+    }
+  ],
+  "top_bigramas": [
+    {
+      "bigrama": "pueden votar",
+      "frecuencia": 4
+    },
+    {
+      "bigrama": "votar encuesta",
+      "frecuencia": 3
+    },
+    {
+      "bigrama": "no pueden",
+      "frecuencia": 3
+    },
+    {
+      "bigrama": "oficial encuesta",
+      "frecuencia": 2
+    },
+    {
+      "bigrama": "encuesta campus",
+      "frecuencia": 2
+    },
+    {
+      "bigrama": "voto estudiantil",
+      "frecuencia": 2
+    },
+    {
+      "bigrama": "inteligencia artificial",
+      "frecuencia": 2
+    },
+    {
+      "bigrama": "reglamento oficial",
+      "frecuencia": 1
+    },
+    {
+      "bigrama": "encuesta estudiantil",
+      "frecuencia": 1
+    },
+    {
+      "bigrama": "estudiantil campus",
+      "frecuencia": 1
+    }
+  ],
+  "pruebas_naive_bayes": [
+    {
+      "frase": "no me deja votar en la encuesta del campus",
+      "esperada": "voto_campus",
+      "predicha": "voto_campus",
+      "confianza": 0.9999,
+      "ok": true
+    },
+    {
+      "frase": "las cuentas sin verificar tienen restricción de voto",
+      "esperada": "voto_campus",
+      "predicha": "voto_campus",
+      "confianza": 0.9986,
+      "ok": true
+    },
+    {
+      "frase": "entrenar un árbol de decisión con datos y descenso por gradiente",
+      "esperada": "ia_ml",
+      "predicha": "ia_ml",
+      "confianza": 0.9959,
+      "ok": true
+    },
+    {
+      "frase": "un agente racional usa búsqueda heurística en inteligencia artificial",
+      "esperada": "ia_ml",
+      "predicha": "ia_ml",
+      "confianza": 0.9995,
+      "ok": true
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+Las redes neuronales artificiales ajustan sus pesos mediante descenso por gradiente y retropropagación. Las redes convolucionales analizan imágenes y los modelos transformer emplean atención escalada para modelar lenguaje natural y secuencias largas.

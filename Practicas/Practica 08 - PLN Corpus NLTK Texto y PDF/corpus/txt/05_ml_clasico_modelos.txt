@@ -1,0 +1,1 @@
+En aprendizaje automático supervisado los algoritmos clásicos como árboles de decisión, random forest, regresión logística y vecinos cercanos aprenden patrones a partir de datos etiquetados. Es fundamental separar entrenamiento y prueba y evaluar precisión, recall y matriz de confusión.

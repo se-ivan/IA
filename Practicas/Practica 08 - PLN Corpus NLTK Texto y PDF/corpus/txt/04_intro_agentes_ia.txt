@@ -1,0 +1,1 @@
+En inteligencia artificial un agente racional percibe su entorno mediante sensores y actúa con actuadores para maximizar una medida de desempeño. La búsqueda heurística como el algoritmo A estrella guía la exploración del espacio de estados.
