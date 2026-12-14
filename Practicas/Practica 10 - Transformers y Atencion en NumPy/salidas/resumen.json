@@ -1,0 +1,94 @@
+{
+  "p1_scaled_attention": {
+    "salida_shape": [
+      1,
+      6,
+      8
+    ],
+    "fila_3_causal": [
+      0.0693,
+      0.1938,
+      0.195,
+      0.542,
+      0.0,
+      0.0
+    ]
+  },
+  "actividad_1_y_3_gato": {
+    "come_bidireccional": {
+      "EL": 0.0102,
+      "GATO": 0.1853,
+      "COME": 0.5429,
+      "PESCADO": 0.2616
+    },
+    "come_causal": {
+      "EL": 0.0138,
+      "GATO": 0.2509,
+      "COME": 0.7353,
+      "PESCADO": 0.0
+    }
+  },
+  "actividad_2_banco_ambiguo": {
+    "atencion_frase_A_rio": {
+      "FUIMOS": 0.0454,
+      "AL": 0.0345,
+      "BANCO": 0.4757,
+      "DEL": 0.0472,
+      "RIO": 0.3973
+    },
+    "atencion_frase_B_dinero": {
+      "FUIMOS": 0.0371,
+      "AL": 0.0282,
+      "BANCO": 0.3891,
+      "A": 0.0261,
+      "SACAR": 0.1913,
+      "DINERO": 0.3282
+    },
+    "coseno_ctx_A": {
+      "con_RIO": 0.9266,
+      "con_DINERO": 0.3684
+    },
+    "coseno_ctx_B": {
+      "con_RIO": 0.2946,
+      "con_DINERO": 0.9412
+    }
+  },
+  "actividad_9_padding_pesos_pad_max": 0.0,
+  "actividad_14_sqrt_dk": [
+    {
+      "d_k": 4,
+      "entropia_escalada": 2.1032,
+      "entropia_sin_escalar": 1.5486,
+      "max_peso_escalado": 0.2802,
+      "max_peso_sin_escalar": 0.4723
+    },
+    {
+      "d_k": 16,
+      "entropia_escalada": 2.0912,
+      "entropia_sin_escalar": 0.7669,
+      "max_peso_escalado": 0.2934,
+      "max_peso_sin_escalar": 0.7288
+    },
+    {
+      "d_k": 64,
+      "entropia_escalada": 2.0757,
+      "entropia_sin_escalar": 0.3771,
+      "max_peso_escalado": 0.2943,
+      "max_peso_sin_escalar": 0.859
+    },
+    {
+      "d_k": 256,
+      "entropia_escalada": 2.0935,
+      "entropia_sin_escalar": 0.1742,
+      "max_peso_escalado": 0.2854,
+      "max_peso_sin_escalar": 0.9285
+    },
+    {
+      "d_k": 512,
+      "entropia_escalada": 2.0633,
+      "entropia_sin_escalar": 0.1355,
+      "max_peso_escalado": 0.3034,
+      "max_peso_sin_escalar": 0.9426
+    }
+  ]
+}
