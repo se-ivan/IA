@@ -1,11 +1,11 @@
-# Sistema y editores
+# Sistema y herramientas locales
 .DS_Store
 .idea/
 .vscode/
 *.swp
 *.log
 
-# Python y entornos virtuales
+# Python y entornos
 .venv/
 .venv*/
 venv/
@@ -14,3 +14,38 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ipynb_checkpoints/
+
+# Credenciales y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+*.sqlite3
+
+# Datos de entrenamiento, pesos y resultados voluminosos
+**/Dataset/datasets/*/disasterview-raw/
+**/Dataset/datasets/*/disasterview-coco/
+**/Dataset/suplementarios/
+**/modelos/versiones/
+**/reports/**/video_anotado.mp4
+*.mp4
+*.keras
+*.safetensors
+*.ckpt
+*.h5
+*.pt
+*.pth
+**/__pycache__/
+
+# Paquetes de entrega y respaldos
+*.tgz
+*.tar.gz
+*.zip
+*.bak
+**/v3_parte_*
+
+# Partidas grabadas del juego de esquivar (datasets de ~160 MB, datos_2 es copia)
+**/Proyecto 01 - Juego de esquivar/datos/
+**/Proyecto 01 - Juego de esquivar/datos_2/
