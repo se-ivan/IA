@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Filtro Pop Art</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="app">
+    <section class="panel">
+      <div id="dropzone" class="frame dropzone" tabindex="0" role="button" aria-label="Seleccionar imagen">
+        <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+        <img id="inputImg" class="hidden" alt="Imagen seleccionada" />
+        <span id="dropHint" class="hint">Selecciona una imagen</span>
+      </div>
+      <button id="generateBtn" class="btn" type="button" disabled>Generar</button>
+    </section>
+
+    <section class="panel">
+      <div class="frame">
+        <img id="outputImg" class="hidden" alt="Resultado" />
+        <div id="loader" class="loader hidden">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="loaderText">Generando…</span>
+        </div>
+      </div>
+      <p id="message" class="message hidden" role="alert"></p>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

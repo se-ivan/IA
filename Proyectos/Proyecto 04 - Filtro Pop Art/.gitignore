@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+# User-provided or derived training data
+data/raw/*
+data/train/*
+data/validation/*
+!data/raw/.gitkeep
+!data/train/.gitkeep
+!data/validation/.gitkeep
+
+# Model weights, adapters, checkpoints, caches, and generated images
+models/**
+runs/**
+outputs/**
+!models/.gitkeep
+!runs/.gitkeep
+!outputs/.gitkeep
+*.safetensors
+*.ckpt
+*.checkpoint.zip
+*.metadata.json

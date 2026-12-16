@@ -1,0 +1,2 @@
+# MFLUX 0.24.0 supports Apple Silicon and requires Python 3.11 or newer.
+mflux==0.24.0

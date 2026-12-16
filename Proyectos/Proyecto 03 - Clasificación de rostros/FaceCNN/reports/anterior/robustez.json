@@ -1,0 +1,54 @@
+{
+  "original": {
+    "frame_accuracy": 0.9399,
+    "video_accuracy": 0.9524
+  },
+  "blanco_y_negro": {
+    "frame_accuracy": 0.521,
+    "video_accuracy": 0.6667
+  },
+  "oscuro (gamma 2.2)": {
+    "frame_accuracy": 0.7746,
+    "video_accuracy": 0.9524
+  },
+  "sobreexpuesto (gamma 0.45)": {
+    "frame_accuracy": 0.6775,
+    "video_accuracy": 0.7143
+  },
+  "bajo_contraste": {
+    "frame_accuracy": 0.4138,
+    "video_accuracy": 0.4286
+  },
+  "luz_calida": {
+    "frame_accuracy": 0.6761,
+    "video_accuracy": 0.619
+  },
+  "desenfoque": {
+    "frame_accuracy": 0.9152,
+    "video_accuracy": 0.9524
+  },
+  "baja_resolucion (32px)": {
+    "frame_accuracy": 0.9203,
+    "video_accuracy": 0.9524
+  },
+  "jpeg_calidad_20": {
+    "frame_accuracy": 0.9341,
+    "video_accuracy": 0.9524
+  },
+  "ruido": {
+    "frame_accuracy": 0.9391,
+    "video_accuracy": 1.0
+  },
+  "encuadre_desplazado": {
+    "frame_accuracy": 0.9406,
+    "video_accuracy": 0.9524
+  },
+  "byn + oscuro": {
+    "frame_accuracy": 0.2739,
+    "video_accuracy": 0.381
+  },
+  "_resumen": {
+    "promedio_frame": 0.7438,
+    "peor_frame": 0.2739
+  }
+}

@@ -1,0 +1,10 @@
+# Python 3.11; TensorFlow en Mac Apple Silicon
+tensorflow>=2.16,<2.22
+numpy
+opencv-python
+matplotlib
+scikit-learn
+pandas
+jupyterlab
+seaborn
+pillow

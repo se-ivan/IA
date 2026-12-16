@@ -1,0 +1,9 @@
+.venv/
+.venv311/
+__pycache__/
+.ipynb_checkpoints/
+*.py[cod]
+models/*.keras
+reports/figures/*.png
+reports/tables/*.csv
+cache/

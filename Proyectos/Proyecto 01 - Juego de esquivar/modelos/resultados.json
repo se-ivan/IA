@@ -1,0 +1,293 @@
+{
+  "fotogramas_crudos": 5565,
+  "fotogramas_usados": 2893,
+  "partidas": 76,
+  "acciones": {
+    "quieto": 2752,
+    "arriba": 20,
+    "abajo": 37,
+    "izq": 34,
+    "der": 21,
+    "arr-izq": 29
+  },
+  "version_nombre": "20261210_230317",
+  "fecha": "2026-12-10 23:03:17",
+  "archivos": [
+    "datos/partida_20261210_112037.csv"
+  ],
+  "opciones": {
+    "csv": [],
+    "salida": "/Users/themangito/Documents/Tecnologico Clases/Clases de IA/Inteligencia Artificial/Proyecto 01 - Juego de esquivar/modelos",
+    "version": null,
+    "todos": false,
+    "descartar_inicio": 15,
+    "descartar_antes_choque": 20,
+    "retraso": 0,
+    "factorizar": false,
+    "pliegues": 5,
+    "modelos": null,
+    "rapido": false,
+    "muestra": 1.0,
+    "balancear": false,
+    "espejo": false,
+    "nucleos": -1,
+    "bloque": 450
+  },
+  "modelos": {
+    "mlp": {
+      "validacion_cruzada": {
+        "accuracy": {
+          "media": 0.9508710801393729,
+          "desv": 0.09825783972125435
+        },
+        "balanced_accuracy": {
+          "media": 0.8333333333333334,
+          "desv": 0.33333333333333337
+        },
+        "f1_macro": {
+          "media": 0.10799955864504027,
+          "desv": 0.006223104932141671
+        }
+      },
+      "reporte": {
+        "quieto": {
+          "precision": 0.9512616660905634,
+          "recall": 1.0,
+          "f1-score": 0.975022143489814,
+          "support": 2752.0
+        },
+        "arriba": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 20.0
+        },
+        "abajo": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 37.0
+        },
+        "izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 34.0
+        },
+        "der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 21.0
+        },
+        "arr-izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 29.0
+        },
+        "arr-der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "aba-izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "aba-der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "accuracy": 0.9512616660905634,
+        "macro avg": {
+          "precision": 0.10569574067672927,
+          "recall": 0.1111111111111111,
+          "f1-score": 0.10833579372109044,
+          "support": 2893.0
+        },
+        "weighted avg": {
+          "precision": 0.9048987573733945,
+          "recall": 0.9512616660905634,
+          "f1-score": 0.9275011886913129,
+          "support": 2893.0
+        }
+      }
+    },
+    "arbol_decision": {
+      "validacion_cruzada": {
+        "accuracy": {
+          "media": 0.9508710801393729,
+          "desv": 0.09825783972125435
+        },
+        "balanced_accuracy": {
+          "media": 0.8333333333333334,
+          "desv": 0.33333333333333337
+        },
+        "f1_macro": {
+          "media": 0.10799955864504027,
+          "desv": 0.006223104932141671
+        }
+      },
+      "reporte": {
+        "quieto": {
+          "precision": 0.9512616660905634,
+          "recall": 1.0,
+          "f1-score": 0.975022143489814,
+          "support": 2752.0
+        },
+        "arriba": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 20.0
+        },
+        "abajo": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 37.0
+        },
+        "izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 34.0
+        },
+        "der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 21.0
+        },
+        "arr-izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 29.0
+        },
+        "arr-der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "aba-izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "aba-der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "accuracy": 0.9512616660905634,
+        "macro avg": {
+          "precision": 0.10569574067672927,
+          "recall": 0.1111111111111111,
+          "f1-score": 0.10833579372109044,
+          "support": 2893.0
+        },
+        "weighted avg": {
+          "precision": 0.9048987573733945,
+          "recall": 0.9512616660905634,
+          "f1-score": 0.9275011886913129,
+          "support": 2893.0
+        }
+      }
+    },
+    "bosque": {
+      "validacion_cruzada": {
+        "accuracy": {
+          "media": 0.9508710801393729,
+          "desv": 0.09825783972125435
+        },
+        "balanced_accuracy": {
+          "media": 0.8333333333333334,
+          "desv": 0.33333333333333337
+        },
+        "f1_macro": {
+          "media": 0.10799955864504027,
+          "desv": 0.006223104932141671
+        }
+      },
+      "reporte": {
+        "quieto": {
+          "precision": 0.9512616660905634,
+          "recall": 1.0,
+          "f1-score": 0.975022143489814,
+          "support": 2752.0
+        },
+        "arriba": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 20.0
+        },
+        "abajo": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 37.0
+        },
+        "izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 34.0
+        },
+        "der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 21.0
+        },
+        "arr-izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 29.0
+        },
+        "arr-der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "aba-izq": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "aba-der": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "accuracy": 0.9512616660905634,
+        "macro avg": {
+          "precision": 0.10569574067672927,
+          "recall": 0.1111111111111111,
+          "f1-score": 0.10833579372109044,
+          "support": 2893.0
+        },
+        "weighted avg": {
+          "precision": 0.9048987573733945,
+          "recall": 0.9512616660905634,
+          "f1-score": 0.9275011886913129,
+          "support": 2893.0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "model": "CNN diseñada desde cero; clasificador de escenas, no detector de cajas",
+  "dataset": "DisasterView RAW",
+  "classes": [
+    "earthquake",
+    "flood",
+    "tornado",
+    "wildfire"
+  ],
+  "image_size": [
+    128,
+    128
+  ],
+  "epochs_completed": 5,
+  "split_by_source_video": {
+    "earthquake": {
+      "groups": 75,
+      "available_train": 1998,
+      "available_val": 371,
+      "available_test": 353,
+      "train": 700,
+      "val": 250,
+      "test": 250
+    },
+    "flood": {
+      "groups": 192,
+      "available_train": 4930,
+      "available_val": 1086,
+      "available_test": 1093,
+      "train": 700,
+      "val": 250,
+      "test": 250
+    },
+    "tornado": {
+      "groups": 302,
+      "available_train": 8242,
+      "available_val": 2061,
+      "available_test": 1914,
+      "train": 700,
+      "val": 250,
+      "test": 250
+    },
+    "wildfire": {
+      "groups": 205,
+      "available_train": 5211,
+      "available_val": 1147,
+      "available_test": 1324,
+      "train": 700,
+      "val": 250,
+      "test": 250
+    }
+  },
+  "test_samples": 1000,
+  "metrics": {
+    "earthquake": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 250.0
+    },
+    "flood": {
+      "precision": 0.24740932642487046,
+      "recall": 0.764,
+      "f1-score": 0.37377690802348335,
+      "support": 250.0
+    },
+    "tornado": {
+      "precision": 0.7636363636363637,
+      "recall": 0.168,
+      "f1-score": 0.2754098360655738,
+      "support": 250.0
+    },
+    "wildfire": {
+      "precision": 0.23699421965317918,
+      "recall": 0.164,
+      "f1-score": 0.1938534278959811,
+      "support": 250.0
+    },
+    "accuracy": 0.274,
+    "macro avg": {
+      "precision": 0.3120099774286033,
+      "recall": 0.274,
+      "f1-score": 0.21076004299625956,
+      "support": 1000.0
+    },
+    "weighted avg": {
+      "precision": 0.31200997742860337,
+      "recall": 0.274,
+      "f1-score": 0.21076004299625956,
+      "support": 1000.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      0,
+      204,
+      7,
+      39
+    ],
+    [
+      0,
+      191,
+      0,
+      59
+    ],
+    [
+      0,
+      174,
+      42,
+      34
+    ],
+    [
+      0,
+      203,
+      6,
+      41
+    ]
+  ],
+  "limitation": "Corrida piloto balanceada y limitada por clase; solo cuatro clases disponibles, no incluye tsunami ni escenas sin desastre. Dominio aéreo/UAV."
+}

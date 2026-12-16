@@ -1,0 +1,14 @@
+inicio_s,fin_s,etiqueta,seguro,confianza_cnn,segundos_vibracion,motivo,p_terremoto,p_inundación,p_tornado/huracán,p_incendio,p_deslave,p_sin desastre,p_tsunami
+0.0,14.71,incendio,sí,0.547,0.0,"CNN, promedio de 30 frames",0.06,0.056,0.061,0.547,0.05,0.191,0.035
+14.71,17.22,sin desastre,sí,0.529,0.0,"CNN, promedio de 5 frames",0.044,0.078,0.046,0.27,0.016,0.529,0.017
+17.22,19.52,terremoto,sí,0.459,0.0,"CNN, promedio de 4 frames",0.459,0.059,0.332,0.084,0.007,0.039,0.021
+19.52,33.23,tornado/huracán,sí,0.607,0.0,"CNN, promedio de 28 frames",0.124,0.047,0.607,0.146,0.034,0.019,0.023
+33.23,39.11,terremoto,no,0.307,0.0,"CNN, promedio de 12 frames; poco seguro (0.31)",0.307,0.058,0.304,0.221,0.024,0.044,0.041
+39.11,47.01,tornado/huracán,no,0.265,0.3,"CNN, promedio de 15 frames; poco seguro (0.26)",0.141,0.232,0.265,0.249,0.028,0.058,0.027
+47.01,50.22,inundación,sí,0.464,0.0,"CNN, promedio de 7 frames",0.126,0.464,0.162,0.057,0.092,0.044,0.056
+50.22,80.51,tornado/huracán,sí,0.722,0.0,"CNN, promedio de 60 frames",0.032,0.075,0.722,0.068,0.026,0.061,0.016
+80.51,99.53,tornado/huracán,no,0.342,0.0,"CNN, promedio de 38 frames; poco seguro (0.34)",0.219,0.146,0.342,0.077,0.065,0.139,0.014
+99.53,110.51,terremoto,no,0.218,0.0,"CNN, promedio de 22 frames; poco seguro (0.22)",0.218,0.214,0.191,0.146,0.058,0.087,0.086
+110.51,140.31,terremoto,sí,0.545,12.5,vibración de cámara sostenida 12.5 s,0.264,0.038,0.068,0.545,0.036,0.036,0.014
+140.31,149.12,terremoto,no,0.273,0.0,"CNN, promedio de 18 frames; poco seguro (0.27)",0.273,0.065,0.248,0.024,0.151,0.229,0.009
+149.12,152.22,tornado/huracán,sí,0.676,0.0,"CNN, promedio de 6 frames",0.047,0.039,0.676,0.056,0.015,0.145,0.023

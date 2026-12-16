@@ -1,0 +1,174 @@
+{
+  "original": {
+    "frame_accuracy": 0.9558,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9908,
+      "majo_blasquezz": 0.9912,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 0.9932,
+      "desconocido": 0.8464
+    }
+  },
+  "blanco_y_negro": {
+    "frame_accuracy": 0.9576,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9908,
+      "majo_blasquezz": 0.9912,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 0.9932,
+      "desconocido": 0.8567
+    }
+  },
+  "oscuro (gamma 2.2)": {
+    "frame_accuracy": 0.9313,
+    "video_accuracy": 0.9565,
+    "por_clase": {
+      "erick_autos_caa": 0.8028,
+      "majo_blasquezz": 0.9824,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 0.942,
+      "desconocido": 0.9078
+    }
+  },
+  "sobreexpuesto (gamma 0.45)": {
+    "frame_accuracy": 0.9468,
+    "video_accuracy": 0.9565,
+    "por_clase": {
+      "erick_autos_caa": 0.9771,
+      "majo_blasquezz": 0.9824,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9895,
+      "ivan": 0.9932,
+      "desconocido": 0.8191
+    }
+  },
+  "bajo_contraste": {
+    "frame_accuracy": 0.9396,
+    "video_accuracy": 0.9565,
+    "por_clase": {
+      "erick_autos_caa": 0.9817,
+      "majo_blasquezz": 0.9882,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9842,
+      "ivan": 0.9898,
+      "desconocido": 0.7747
+    }
+  },
+  "luz_calida": {
+    "frame_accuracy": 0.9564,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9954,
+      "majo_blasquezz": 0.9912,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9895,
+      "ivan": 0.9932,
+      "desconocido": 0.8498
+    }
+  },
+  "luz_fria": {
+    "frame_accuracy": 0.96,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9908,
+      "majo_blasquezz": 0.9882,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9895,
+      "ivan": 0.9932,
+      "desconocido": 0.8771
+    }
+  },
+  "sombra_lateral": {
+    "frame_accuracy": 0.9576,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9862,
+      "majo_blasquezz": 0.9912,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9895,
+      "ivan": 0.9932,
+      "desconocido": 0.8635
+    }
+  },
+  "desenfoque": {
+    "frame_accuracy": 0.9611,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9541,
+      "majo_blasquezz": 0.9794,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 0.9932,
+      "desconocido": 0.9181
+    }
+  },
+  "baja_resolucion (32px)": {
+    "frame_accuracy": 0.9629,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9679,
+      "majo_blasquezz": 0.9824,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 0.9932,
+      "desconocido": 0.9147
+    }
+  },
+  "jpeg_calidad_20": {
+    "frame_accuracy": 0.9605,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9954,
+      "majo_blasquezz": 0.9882,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 0.9932,
+      "desconocido": 0.8737
+    }
+  },
+  "ruido": {
+    "frame_accuracy": 0.9594,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9954,
+      "majo_blasquezz": 0.9882,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9895,
+      "ivan": 0.9932,
+      "desconocido": 0.8703
+    }
+  },
+  "encuadre_desplazado": {
+    "frame_accuracy": 0.9576,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 1.0,
+      "majo_blasquezz": 0.9824,
+      "miamigodinero": 0.9381,
+      "new3sc": 1.0,
+      "ivan": 0.9932,
+      "desconocido": 0.8567
+    }
+  },
+  "byn + oscuro": {
+    "frame_accuracy": 0.9378,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.8486,
+      "majo_blasquezz": 0.9794,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 0.9454,
+      "desconocido": 0.9113
+    }
+  },
+  "_resumen": {
+    "promedio_frame": 0.9532,
+    "peor_frame": 0.9313
+  }
+}

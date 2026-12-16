@@ -1,0 +1,1045 @@
+#!/usr/bin/env python3
+"""Servidor web local para aplicar la LoRA Pop Art con FLUX.2 Klein (MFLUX).
+
+Usa únicamente la biblioteca estándar de Python para funcionar tanto dentro
+de `.venv` (con MFLUX instalado) como fuera de él en Python 3.11–3.14.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import errno
+import json
+import mimetypes
+import os
+import random
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import uuid
+import webbrowser
+import zipfile
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from functools import lru_cache
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+APP_DIR = Path(__file__).resolve().parent
+STATIC_DIR = APP_DIR / "static"
+MODELS_DIR = PROJECT_ROOT / "models"
+RUNS_DIR = PROJECT_ROOT / "runs"
+OUTPUTS_DIR = PROJECT_ROOT / "outputs"
+UPLOADS_DIR = OUTPUTS_DIR / "uploads"
+GENERATIONS_DIR = OUTPUTS_DIR / "generations"
+TRAIN_CONFIG_PATH = PROJECT_ROOT / "configs" / "train.json"
+TRAIN_DATA_DIR = PROJECT_ROOT / "data" / "train"
+VAL_DATA_DIR = PROJECT_ROOT / "data" / "validation"
+
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_GENERATION_BODY_BYTES = 4 * ((MAX_IMAGE_BYTES + 2) // 3) + 64 * 1024
+MAX_LORA_BYTES = 600 * 1024 * 1024  # 600 MB
+TRIGGER_TOKEN = "popart_style"
+
+ALLOWED_MODELS = {
+    "flux2-klein-base-4b": {
+        "label": "FLUX.2 Klein Base 4B (entrenamiento / LoRA)",
+        "default_steps": 50,
+        "default_guidance": 1.5,
+    },
+    "flux2-klein-4b": {
+        "label": "FLUX.2 Klein 4B Destilado (rápido, validar compatibilidad LoRA)",
+        "default_steps": 4,
+        "default_guidance": 1.0,
+    },
+}
+
+_JOBS_LOCK = threading.Lock()
+_JOBS: dict[str, "GenerationJob"] = {}
+_ACTIVE_JOB_ID: str | None = None
+
+
+@dataclass
+class GenerationJob:
+    job_id: str
+    status: str = "queued"  # queued | running | completed | failed | cancelled
+    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    started_at: float | None = None
+    finished_at: float | None = None
+    progress: float | None = None
+    progress_label: str = "Preparando generación..."
+    command: list[str] = field(default_factory=list)
+    logs: list[str] = field(default_factory=list)
+    error: str | None = None
+    input_filename: str = ""
+    output_filename: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+    process: subprocess.Popen[str] | None = None
+    cancelled: bool = False
+
+    def elapsed_seconds(self) -> float:
+        if self.started_at is None:
+            return 0.0
+        end = self.finished_at if self.finished_at is not None else time.monotonic()
+        return round(max(0.0, end - self.started_at), 1)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "job_id": self.job_id,
+            "status": self.status,
+            "created_at": self.created_at,
+            "elapsed_seconds": self.elapsed_seconds(),
+            "progress": self.progress,
+            "progress_label": self.progress_label,
+            "command": " ".join(shlex_quote(part) for part in self.command),
+            "logs": self.logs[-120:],
+            "error": self.error,
+            "input_url": f"/files/uploads/{self.input_filename}" if self.input_filename else None,
+            "output_url": (
+                f"/files/generations/{self.output_filename}"
+                if self.status == "completed" and self.output_filename
+                else None
+            ),
+            "metadata": self.metadata,
+        }
+
+
+def shlex_quote(value: str) -> str:
+    if not value or any(ch in value for ch in ' \t\n"\'\\$`!&|;<>()'):
+        return "'" + value.replace("'", "'\"'\"'") + "'"
+    return value
+
+
+def ensure_dirs() -> None:
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    GENERATIONS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def sanitize_filename(name: str, fallback: str = "archivo") -> str:
+    base = Path(name).name
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("._")
+    return cleaned or fallback
+
+
+def detect_image_format_and_size(data: bytes) -> tuple[str | None, int | None, int | None]:
+    """Detecta formato (png/jpg/webp) y dimensiones sin requerir Pillow."""
+    # PNG
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        width, height = struct.unpack(">II", data[16:24])
+        return ".png", int(width), int(height)
+
+    # JPEG
+    if len(data) >= 4 and data[:2] == b"\xff\xd8":
+        i = 2
+        length = len(data)
+        while i + 1 < length:
+            while i < length and data[i] != 0xFF:
+                i += 1
+            while i < length and data[i] == 0xFF:
+                i += 1
+            if i >= length:
+                break
+            marker = data[i]
+            i += 1
+            if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+                continue
+            if i + 2 > length:
+                break
+            seg_len = struct.unpack(">H", data[i : i + 2])[0]
+            if seg_len < 2 or i + seg_len > length:
+                break
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                if seg_len >= 7:
+                    height, width = struct.unpack(">HH", data[i + 3 : i + 7])
+                    return ".jpg", int(width), int(height)
+                break
+            i += seg_len
+        return ".jpg", None, None
+
+    # WEBP
+    if len(data) >= 30 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        chunk = data[12:16]
+        if chunk == b"VP8X" and len(data) >= 30:
+            w = 1 + int.from_bytes(data[24:27], "little")
+            h = 1 + int.from_bytes(data[27:30], "little")
+            return ".webp", w, h
+        if chunk == b"VP8 " and len(data) >= 30:
+            w = struct.unpack("<H", data[26:28])[0] & 0x3FFF
+            h = struct.unpack("<H", data[28:30])[0] & 0x3FFF
+            return ".webp", w, h
+        if chunk == b"VP8L" and len(data) >= 25:
+            bits = struct.unpack("<I", data[21:25])[0]
+            w = (bits & 0x3FFF) + 1
+            h = ((bits >> 14) & 0x3FFF) + 1
+            return ".webp", w, h
+        return ".webp", None, None
+
+    return None, None, None
+
+
+def compute_target_dimensions(
+    width: int | None, height: int | None, max_size: int
+) -> tuple[int | None, int | None]:
+    """Escala dimensiones manteniendo aspecto y alineando a múltiplos de 16."""
+    if max_size <= 0 or not width or not height:
+        return None, None
+    longest = max(width, height)
+    scale = min(1.0, max_size / float(longest))
+    target_w = max(16, round(width * scale / 16) * 16)
+    target_h = max(16, round(height * scale / 16) * 16)
+    return target_w, target_h
+
+
+def find_mflux_edit_bin() -> Path | None:
+    venv_bin = PROJECT_ROOT / ".venv" / "bin" / "mflux-generate-flux2-edit"
+    if venv_bin.is_file() and os.access(venv_bin, os.X_OK):
+        return venv_bin
+    system_bin = shutil.which("mflux-generate-flux2-edit")
+    if system_bin:
+        return Path(system_bin)
+    return None
+
+
+def detect_python_setup_command() -> str:
+    for candidate in ("python3.12", "python3.13", "python3.11"):
+        found = shutil.which(candidate)
+        if found:
+            if candidate == "python3.12":
+                return "./scripts/setup_macos.sh"
+            return f"PYTHON_BIN={found} ./scripts/setup_macos.sh"
+    local_py311 = Path.home() / ".local" / "bin" / "python3.11"
+    if local_py311.is_file():
+        return f"PYTHON_BIN={local_py311} ./scripts/setup_macos.sh"
+    return "PYTHON_BIN=python3.12 ./scripts/setup_macos.sh"
+
+
+@lru_cache(maxsize=4)
+def inspect_mflux(mflux_bin: Path) -> tuple[str, str | None]:
+    try:
+        proc = subprocess.run(
+            [str(mflux_bin), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return "", "MFLUX tardó demasiado al iniciar. Reinicia la interfaz desde Terminal."
+    except OSError as exc:
+        return "", f"No se puede ejecutar MFLUX: {exc}"
+    output = proc.stdout + "\n" + proc.stderr
+    if proc.returncode == 0:
+        return output, None
+    if "No Metal device available" in output:
+        return "", (
+            "MFLUX necesita acceso a la GPU Metal. Abre Abrir-Pop-Art.command desde Finder "
+            "en tu Mac para ejecutarlo en una sesión normal de Terminal."
+        )
+    details = output.strip().splitlines()
+    return "", f"MFLUX no pudo iniciar: {details[-1] if details else proc.returncode}"
+
+
+def mflux_status(mflux_bin: Path | None) -> tuple[str, str | None]:
+    if mflux_bin is None:
+        return "unavailable", "Instala MFLUX para usar FLUX.2 Klein."
+    help_text, error = inspect_mflux(mflux_bin)
+    if error:
+        return "unavailable", error
+    if re.search(r"--lora(?:\s|,|$)", help_text):
+        return "lora", None
+    if "--lora-paths" in help_text:
+        return "lora-paths", None
+    return "unavailable", "Esta versión de MFLUX no reconoce la opción de adaptadores LoRA."
+
+
+def checkpoint_adapters(archive: zipfile.ZipFile) -> list[str]:
+    try:
+        manifest = json.loads(archive.read("checkpoint.json"))
+        member = manifest["files"]["lora_adapter"]
+        if member.endswith(".safetensors") and member in archive.namelist():
+            return [member]
+    except (KeyError, TypeError, AttributeError, ValueError):
+        pass
+    return [name for name in archive.namelist() if Path(name).name.endswith("_adapter.safetensors")]
+
+
+def list_loras() -> list[dict[str, Any]]:
+    ensure_dirs()
+    loras: list[dict[str, Any]] = []
+    for path in sorted(MODELS_DIR.rglob("*.safetensors")):
+        if not path.is_file():
+            continue
+        stat = path.stat()
+        rel = path.relative_to(MODELS_DIR).as_posix()
+        loras.append(
+            {
+                "name": path.stem,
+                "filename": path.name,
+                "relative_path": rel,
+                "size_mb": round(stat.st_size / (1024 * 1024), 2),
+                "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+            }
+        )
+    return loras
+
+
+def list_checkpoint_zips() -> list[dict[str, Any]]:
+    if not RUNS_DIR.is_dir():
+        return []
+    found: list[dict[str, Any]] = []
+    for zip_path in RUNS_DIR.rglob("*.zip"):
+        try:
+            stat = zip_path.stat()
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                adapters = checkpoint_adapters(zf)
+        except (OSError, zipfile.BadZipFile):
+            continue
+        if not adapters:
+            continue
+        found.append(
+            {
+                "relative_path": zip_path.relative_to(RUNS_DIR).as_posix(),
+                "name": zip_path.name,
+                "adapters": adapters,
+                "size_mb": round(stat.st_size / (1024 * 1024), 2),
+                "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+            }
+        )
+    return sorted(found, key=lambda item: item["modified_at"], reverse=True)
+
+
+def get_dataset_summary() -> dict[str, Any]:
+    def count_split(folder: Path) -> tuple[int, int]:
+        if not folder.is_dir():
+            return 0, 0
+        imgs = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS]
+        txts = [
+            p
+            for p in folder.iterdir()
+            if p.is_file() and p.suffix.lower() == ".txt" and not p.name.startswith("preview_")
+        ]
+        return len(imgs), len(txts)
+
+    train_imgs, train_txts = count_split(TRAIN_DATA_DIR)
+    val_imgs, val_txts = count_split(VAL_DATA_DIR)
+
+    train_cfg: dict[str, Any] = {}
+    if TRAIN_CONFIG_PATH.is_file():
+        try:
+            train_cfg = json.loads(TRAIN_CONFIG_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            train_cfg = {}
+
+    return {
+        "train_images": train_imgs,
+        "train_captions": train_txts,
+        "validation_images": val_imgs,
+        "validation_captions": val_txts,
+        "trigger_token": TRIGGER_TOKEN,
+        "train_config": {
+            "model": train_cfg.get("model", "flux2-klein-base-4b"),
+            "max_resolution": train_cfg.get("max_resolution"),
+            "num_epochs": train_cfg.get("training_loop", {}).get("num_epochs"),
+            "quantize": train_cfg.get("quantize"),
+        },
+    }
+
+
+def list_history(limit: int = 40) -> list[dict[str, Any]]:
+    ensure_dirs()
+    items: list[dict[str, Any]] = []
+    meta_files = sorted(
+        GENERATIONS_DIR.glob("*.metadata.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for meta_path in meta_files[:limit]:
+        try:
+            data = json.loads(meta_path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        output_file = data.get("output_filename")
+        if not output_file or not (GENERATIONS_DIR / output_file).is_file():
+            continue
+        input_file = data.get("input_filename")
+        has_input = bool(input_file and (UPLOADS_DIR / input_file).is_file())
+        data["output_url"] = f"/files/generations/{output_file}"
+        data["input_url"] = f"/files/uploads/{input_file}" if has_input else None
+        items.append(data)
+    return items
+
+
+def parse_progress_from_line(line: str, total_steps: int) -> tuple[float | None, str | None]:
+    lower = line.lower()
+    if "download" in lower or "fetching" in lower:
+        return None, "Descargando pesos del modelo..."
+    if "lora" in lower:
+        return None, "Aplicando adaptador LoRA..."
+    if "saving" in lower or "saved" in lower:
+        return 98.0, "Guardando imagen..."
+    step_match = re.search(r"\b(\d{1,3})\s*/\s*(\d{1,3})\b", line)
+    if step_match:
+        current = int(step_match.group(1))
+        total = int(step_match.group(2))
+        if total == total_steps and current <= total:
+            pct = min(99.0, round((current / total) * 100.0, 1))
+            return pct, f"Paso {current} de {total}"
+    return None, None
+
+
+def run_generation_worker(job: GenerationJob, cmd: list[str], total_steps: int) -> None:
+    global _ACTIVE_JOB_ID
+    job.started_at = time.monotonic()
+    job.status = "running"
+    job.progress_label = "Iniciando MFLUX y cargando FLUX.2 Klein..."
+
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(PROJECT_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        job.process = proc
+        if job.cancelled and proc.poll() is None:
+            proc.terminate()
+
+        assert proc.stdout is not None
+        with proc.stdout:
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                job.logs.append(line)
+                if len(job.logs) > 400:
+                    job.logs = job.logs[-300:]
+                pct, label = parse_progress_from_line(line, total_steps)
+                if label is not None:
+                    job.progress = pct
+                    job.progress_label = label
+
+        return_code = proc.wait()
+        job.finished_at = time.monotonic()
+        output_path = GENERATIONS_DIR / job.output_filename
+
+        if job.cancelled:
+            job.status = "cancelled"
+            job.progress_label = "Generación cancelada."
+            if output_path.exists():
+                output_path.unlink(missing_ok=True)
+        elif return_code == 0 and output_path.is_file() and output_path.stat().st_size > 0:
+            job.metadata["elapsed_seconds"] = job.elapsed_seconds()
+            job.metadata["finished_at"] = datetime.now(timezone.utc).isoformat()
+            meta_path = GENERATIONS_DIR / f"{job.job_id}.metadata.json"
+            meta_path.write_text(json.dumps(job.metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+            job.progress = 100.0
+            job.progress_label = "Imagen generada."
+            job.status = "completed"
+        else:
+            job.status = "failed"
+            tail = " | ".join(job.logs[-5:]) if job.logs else f"Código de salida {return_code}"
+            job.error = (
+                "MFLUX terminó sin guardar una imagen. " + tail if return_code == 0
+                else f"MFLUX terminó con error (código {return_code}): {tail}"
+            )
+            job.progress_label = "Error durante la generación."
+    except Exception as exc:
+        job.finished_at = time.monotonic()
+        job.status = "failed"
+        job.error = f"No se pudo ejecutar MFLUX: {exc}"
+        job.progress_label = "Error interno."
+    finally:
+        job.process = None
+        with _JOBS_LOCK:
+            if _ACTIVE_JOB_ID == job.job_id:
+                _ACTIVE_JOB_ID = None
+
+
+class PopArtHandler(BaseHTTPRequestHandler):
+    server_version = "PopArtStudio/1.0"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        # Log compacto sin ruido de polling
+        if args and isinstance(args[0], str) and "/api/jobs/" in args[0]:
+            return
+        sys.stderr.write(f"[PopArtStudio] {self.address_string()} - {format % args}\n")
+
+    def send_json(self, payload: dict[str, Any], status: int = HTTPStatus.OK) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_file(self, file_path: Path, cache_control: str = "no-cache") -> None:
+        if not file_path.is_file():
+            self.send_json({"error": "Archivo no encontrado."}, HTTPStatus.NOT_FOUND)
+            return
+        mime_type, _ = mimetypes.guess_type(str(file_path))
+        if not mime_type:
+            mime_type = "application/octet-stream"
+        data = file_path.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", mime_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", cache_control)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def read_json_body(self, max_bytes: int = MAX_GENERATION_BODY_BYTES) -> dict[str, Any]:
+        raw_len = self.headers.get("Content-Length")
+        if not raw_len:
+            return {}
+        content_len = int(raw_len)
+        if content_len < 0:
+            raise ValueError("Content-Length inválido.")
+        if content_len > max_bytes:
+            raise OverflowError("El archivo enviado excede el límite permitido.")
+        raw = self.rfile.read(content_len)
+        body = json.loads(raw.decode("utf-8"))
+        if not isinstance(body, dict):
+            raise ValueError("La solicitud debe ser un objeto JSON.")
+        return body
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+
+        if path == "/" or path == "/index.html":
+            self.send_file(STATIC_DIR / "index.html")
+            return
+
+        if path.startswith("/static/"):
+            rel = path[len("/static/") :]
+            target = (STATIC_DIR / rel).resolve()
+            if not target.is_relative_to(STATIC_DIR.resolve()):
+                self.send_json({"error": "Ruta no permitida."}, HTTPStatus.FORBIDDEN)
+                return
+            self.send_file(target)
+            return
+
+        if path.startswith("/files/uploads/"):
+            name = Path(urllib.parse.unquote(path[len("/files/uploads/") :])).name
+            target = (UPLOADS_DIR / name).resolve()
+            if not target.is_relative_to(UPLOADS_DIR.resolve()):
+                self.send_json({"error": "Ruta no permitida."}, HTTPStatus.FORBIDDEN)
+                return
+            self.send_file(target, cache_control="public, max-age=3600")
+            return
+
+        if path.startswith("/files/generations/"):
+            name = Path(urllib.parse.unquote(path[len("/files/generations/") :])).name
+            target = (GENERATIONS_DIR / name).resolve()
+            if not target.is_relative_to(GENERATIONS_DIR.resolve()):
+                self.send_json({"error": "Ruta no permitida."}, HTTPStatus.FORBIDDEN)
+                return
+            self.send_file(target, cache_control="public, max-age=3600")
+            return
+
+        if path == "/api/status":
+            self.handle_status()
+            return
+
+        if path == "/api/history":
+            self.send_json({"items": list_history()})
+            return
+
+        if path.startswith("/api/jobs/"):
+            job_id = path[len("/api/jobs/") :].strip("/")
+            with _JOBS_LOCK:
+                job = _JOBS.get(job_id)
+            if job is None:
+                self.send_json({"error": "Trabajo no encontrado."}, HTTPStatus.NOT_FOUND)
+                return
+            self.send_json(job.to_dict())
+            return
+
+        self.send_json({"error": "Endpoint no encontrado."}, HTTPStatus.NOT_FOUND)
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+
+        if path == "/api/generate":
+            self.handle_generate()
+            return
+
+        if path == "/api/extract-checkpoint":
+            self.handle_extract_checkpoint()
+            return
+
+        if path == "/api/loras/upload":
+            self.handle_upload_lora()
+            return
+
+        if path.startswith("/api/jobs/") and path.endswith("/cancel"):
+            job_id = path[len("/api/jobs/") : -len("/cancel")].strip("/")
+            self.handle_cancel_job(job_id)
+            return
+
+        self.send_json({"error": "Endpoint no encontrado."}, HTTPStatus.NOT_FOUND)
+
+    def do_DELETE(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        if path.startswith("/api/history/"):
+            item_id = sanitize_filename(path[len("/api/history/") :].strip("/"), fallback="")
+            if not item_id:
+                self.send_json({"error": "ID inválido."}, HTTPStatus.BAD_REQUEST)
+                return
+            meta_path = GENERATIONS_DIR / f"{item_id}.metadata.json"
+            if not meta_path.is_file():
+                self.send_json({"error": "Registro no encontrado."}, HTTPStatus.NOT_FOUND)
+                return
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                out_name = meta.get("output_filename")
+                if out_name:
+                    (GENERATIONS_DIR / Path(out_name).name).unlink(missing_ok=True)
+                meta_path.unlink(missing_ok=True)
+            except Exception as exc:
+                self.send_json({"error": f"No se pudo eliminar: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+            self.send_json({"deleted": item_id})
+            return
+
+        self.send_json({"error": "Endpoint no encontrado."}, HTTPStatus.NOT_FOUND)
+
+    def handle_status(self) -> None:
+        mflux_bin = find_mflux_edit_bin()
+        flag_style, runtime_error = mflux_status(mflux_bin)
+        loras = list_loras()
+        checkpoints = list_checkpoint_zips()
+        with _JOBS_LOCK:
+            active = _JOBS[_ACTIVE_JOB_ID].to_dict() if _ACTIVE_JOB_ID and _ACTIVE_JOB_ID in _JOBS else None
+
+        self.send_json(
+            {
+                "project_root": str(PROJECT_ROOT),
+                "mflux_available": runtime_error is None,
+                "mflux_error": runtime_error,
+                "mflux_bin": str(mflux_bin) if mflux_bin else None,
+                "lora_flag_style": flag_style,
+                "setup_command": detect_python_setup_command(),
+                "train_command": "./scripts/run_train.sh",
+                "models": loras,
+                "checkpoints": checkpoints,
+                "base_models": ALLOWED_MODELS,
+                "dataset": get_dataset_summary(),
+                "active_job": active,
+            }
+        )
+
+    def handle_upload_lora(self) -> None:
+        ensure_dirs()
+        raw_name = urllib.parse.unquote(self.headers.get("X-Filename", "custom_lora.safetensors"))
+        safe_name = sanitize_filename(raw_name, fallback="custom_lora.safetensors")
+        if not safe_name.endswith(".safetensors"):
+            self.send_json({"error": "Solo se aceptan adaptadores con extensión .safetensors."}, HTTPStatus.BAD_REQUEST)
+            return
+
+        raw_len = self.headers.get("Content-Length")
+        if not raw_len:
+            self.send_json({"error": "Falta Content-Length."}, HTTPStatus.BAD_REQUEST)
+            return
+        total_bytes = int(raw_len)
+        if total_bytes <= 0 or total_bytes > MAX_LORA_BYTES:
+            self.send_json(
+                {"error": f"Tamaño inválido (máximo {MAX_LORA_BYTES // (1024 * 1024)} MB)."},
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+            )
+            return
+
+        dest = MODELS_DIR / safe_name
+        tmp_dest = MODELS_DIR / f".{safe_name}.{uuid.uuid4().hex}.tmp"
+        remaining = total_bytes
+        try:
+            with tmp_dest.open("wb") as out:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    remaining -= len(chunk)
+            if remaining != 0:
+                tmp_dest.unlink(missing_ok=True)
+                self.send_json({"error": "Carga incompleta del adaptador LoRA."}, HTTPStatus.BAD_REQUEST)
+                return
+            tmp_dest.replace(dest)
+        except Exception as exc:
+            tmp_dest.unlink(missing_ok=True)
+            self.send_json({"error": f"Error al guardar la LoRA: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            return
+
+        self.send_json(
+            {
+                "uploaded": safe_name,
+                "models": list_loras(),
+            },
+            HTTPStatus.CREATED,
+        )
+
+    def handle_extract_checkpoint(self) -> None:
+        ensure_dirs()
+        try:
+            body = self.read_json_body(max_bytes=1024 * 1024)
+        except Exception as exc:
+            self.send_json({"error": f"JSON inválido: {exc}"}, HTTPStatus.BAD_REQUEST)
+            return
+
+        rel_zip = str(body.get("checkpoint_path", "")).strip()
+        adapter_member = str(body.get("adapter_member", "")).strip()
+        output_name = sanitize_filename(str(body.get("output_name", "")).strip(), fallback="")
+
+        zip_path = (RUNS_DIR / rel_zip).resolve()
+        if not rel_zip or not zip_path.is_relative_to(RUNS_DIR.resolve()) or not zip_path.is_file():
+            self.send_json({"error": "Checkpoint ZIP no encontrado en runs/."}, HTTPStatus.NOT_FOUND)
+            return
+
+        temp_path = MODELS_DIR / f".{uuid.uuid4().hex}.tmp"
+        try:
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                adapters = checkpoint_adapters(zf)
+                if not adapters or (adapter_member and adapter_member not in adapters):
+                    self.send_json({"error": "El checkpoint no contiene el adaptador LoRA solicitado."}, HTTPStatus.BAD_REQUEST)
+                    return
+                chosen = adapter_member if adapter_member in adapters else adapters[0]
+                if not output_name:
+                    output_name = sanitize_filename(Path(chosen).name, fallback="popart_lora.safetensors")
+                if not output_name.endswith(".safetensors"):
+                    output_name += ".safetensors"
+                dest = MODELS_DIR / output_name
+                with zf.open(chosen, "r") as src, temp_path.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                temp_path.replace(dest)
+        except Exception as exc:
+            self.send_json({"error": f"No se pudo extraer la LoRA: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            return
+        finally:
+            temp_path.unlink(missing_ok=True)
+
+        self.send_json({"extracted": output_name, "models": list_loras()})
+
+    def handle_cancel_job(self, job_id: str) -> None:
+        with _JOBS_LOCK:
+            job = _JOBS.get(job_id)
+        if job is None:
+            self.send_json({"error": "Trabajo no encontrado."}, HTTPStatus.NOT_FOUND)
+            return
+        job.cancelled = True
+        proc = job.process
+        if proc and proc.poll() is None:
+            try:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=4)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+            except Exception:
+                pass
+        self.send_json({"job_id": job_id, "status": "cancelling"})
+
+    def handle_generate(self) -> None:
+        global _ACTIVE_JOB_ID
+        ensure_dirs()
+
+        mflux_bin = find_mflux_edit_bin()
+        if mflux_bin is None:
+            self.send_json(
+                {
+                    "error": (
+                        "MFLUX aún no está instalado en .venv. Ejecuta primero el comando de "
+                        f"instalación: {detect_python_setup_command()}"
+                    ),
+                    "code": "MFLUX_NOT_INSTALLED",
+                    "setup_command": detect_python_setup_command(),
+                },
+                HTTPStatus.SERVICE_UNAVAILABLE,
+            )
+            return
+        flag_style, runtime_error = mflux_status(mflux_bin)
+        if runtime_error:
+            self.send_json({"error": runtime_error, "code": "MFLUX_UNAVAILABLE"}, HTTPStatus.SERVICE_UNAVAILABLE)
+            return
+
+        try:
+            body = self.read_json_body()
+        except OverflowError as exc:
+            self.send_json({"error": str(exc)}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            return
+        except Exception as exc:
+            self.send_json({"error": f"Solicitud JSON inválida: {exc}"}, HTTPStatus.BAD_REQUEST)
+            return
+
+        # 1. Resolver imagen de entrada (nueva o reutilizada)
+        reused_input = str(body.get("input_filename", "")).strip()
+        image_data_url = str(body.get("image_data", "")).strip()
+        original_name = str(body.get("filename", "imagen.png")).strip()
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        job_id = f"{timestamp}_{uuid.uuid4().hex[:8]}"
+
+        if image_data_url:
+            if "," in image_data_url and image_data_url.startswith("data:"):
+                _, b64_part = image_data_url.split(",", 1)
+            else:
+                b64_part = image_data_url
+            try:
+                image_bytes = base64.b64decode(b64_part, validate=True)
+            except Exception:
+                self.send_json({"error": "No se pudo decodificar la imagen subida."}, HTTPStatus.BAD_REQUEST)
+                return
+            if len(image_bytes) > MAX_IMAGE_BYTES:
+                self.send_json({"error": "La imagen supera el límite de 25 MB."}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                return
+            ext, img_w, img_h = detect_image_format_and_size(image_bytes)
+            if ext is None:
+                self.send_json(
+                    {"error": "Formato no soportado. Usa PNG, JPEG o WEBP."},
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            safe_stem = Path(sanitize_filename(original_name, fallback="input")).stem[:48]
+            input_filename = f"{job_id}_{safe_stem}{ext}"
+            input_path = UPLOADS_DIR / input_filename
+        elif reused_input:
+            safe_reused = Path(reused_input).name
+            input_path = (UPLOADS_DIR / safe_reused).resolve()
+            if not input_path.is_relative_to(UPLOADS_DIR.resolve()) or not input_path.is_file():
+                self.send_json({"error": "La imagen previa ya no existe en disco."}, HTTPStatus.BAD_REQUEST)
+                return
+            input_filename = safe_reused
+            _, img_w, img_h = detect_image_format_and_size(input_path.read_bytes())
+        else:
+            self.send_json({"error": "Debes subir una imagen de entrada."}, HTTPStatus.BAD_REQUEST)
+            return
+
+        # 2. Validar parámetros del modelo y LoRA
+        model = str(body.get("model", "flux2-klein-base-4b")).strip()
+        if model not in ALLOWED_MODELS:
+            self.send_json({"error": f"Modelo no permitido: {model}"}, HTTPStatus.BAD_REQUEST)
+            return
+
+        lora_rel = str(body.get("lora_path", "")).strip()
+        lora_abs: Path | None = None
+        if lora_rel:
+            candidate = (MODELS_DIR / lora_rel).resolve()
+            if (
+                not candidate.is_relative_to(MODELS_DIR.resolve())
+                or not candidate.is_file()
+                or candidate.suffix.lower() != ".safetensors"
+            ):
+                self.send_json({"error": f"Adaptador LoRA no encontrado en models/: {lora_rel}"}, HTTPStatus.BAD_REQUEST)
+                return
+            lora_abs = candidate
+
+        prompt = str(body.get("prompt", "")).strip()
+        if not prompt:
+            prompt = (
+                f"{TRIGGER_TOKEN}, transform this photo into a vibrant pop art illustration "
+                "with bold clean contours and saturated flat colors while preserving the exact "
+                "subject, facial features, pose and composition"
+            )
+        ensure_trigger = bool(body.get("ensure_trigger", True))
+        if ensure_trigger and lora_abs is not None and TRIGGER_TOKEN.lower() not in prompt.lower():
+            prompt = f"{TRIGGER_TOKEN}, {prompt}"
+
+        try:
+            lora_scale = max(0.0, min(2.0, float(body.get("lora_scale", 0.85))))
+            steps = max(1, min(100, int(body.get("steps", ALLOWED_MODELS[model]["default_steps"]))))
+            guidance = max(1.0, min(10.0, float(body.get("guidance", ALLOWED_MODELS[model]["default_guidance"]))))
+            max_size = int(body.get("max_size", 768))
+        except (TypeError, ValueError, OverflowError):
+            self.send_json({"error": "Parámetros numéricos inválidos."}, HTTPStatus.BAD_REQUEST)
+            return
+        if model == "flux2-klein-4b":
+            guidance = 1.0
+
+        quantize_raw = body.get("quantize", 8)
+        quantize: int | None = None
+        if quantize_raw not in (None, "", "none", 0, "0"):
+            try:
+                q_val = int(quantize_raw)
+                if q_val not in (4, 8):
+                    raise ValueError()
+                quantize = q_val
+            except (TypeError, ValueError, OverflowError):
+                self.send_json({"error": "Cuantización debe ser 8, 4 o vacía."}, HTTPStatus.BAD_REQUEST)
+                return
+
+        low_ram = bool(body.get("low_ram", True))
+
+        seed_raw = body.get("seed")
+        if seed_raw in (None, ""):
+            seed = random.randint(1, 2_147_483_647)
+        else:
+            try:
+                seed = int(seed_raw)
+            except (TypeError, ValueError, OverflowError):
+                self.send_json({"error": "La semilla debe ser un número entero."}, HTTPStatus.BAD_REQUEST)
+                return
+
+        target_w, target_h = compute_target_dimensions(img_w, img_h, max_size)
+        output_filename = f"{job_id}.png"
+        output_path = GENERATIONS_DIR / output_filename
+
+        # 3. Construir comando mflux-generate-flux2-edit
+        cmd: list[str] = [
+            str(mflux_bin),
+            "--model",
+            model,
+            "--image-paths",
+            str(input_path),
+            "--prompt",
+            prompt,
+            "--steps",
+            str(steps),
+            "--guidance",
+            f"{guidance:.2f}",
+            "--seed",
+            str(seed),
+            "--output",
+            str(output_path),
+        ]
+
+        if quantize is not None:
+            cmd.extend(["--quantize", str(quantize)])
+        if low_ram:
+            cmd.append("--low-ram")
+        if target_w and target_h:
+            cmd.extend(["--width", str(target_w), "--height", str(target_h)])
+
+        if lora_abs is not None:
+            if flag_style == "lora-paths":
+                cmd.extend(["--lora-paths", str(lora_abs), "--lora-scales", f"{lora_scale:.2f}"])
+            else:
+                cmd.extend(["--lora", str(lora_abs), f"{lora_scale:.2f}"])
+
+        metadata = {
+            "id": job_id,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "input_filename": input_filename,
+            "original_filename": original_name,
+            "output_filename": output_filename,
+            "input_size": [img_w, img_h] if img_w and img_h else None,
+            "output_size": [target_w, target_h] if target_w and target_h else None,
+            "model": model,
+            "lora_path": lora_rel or None,
+            "lora_scale": lora_scale if lora_abs is not None else None,
+            "prompt": prompt,
+            "steps": steps,
+            "guidance": guidance,
+            "quantize": quantize,
+            "low_ram": low_ram,
+            "seed": seed,
+            "max_size": max_size,
+        }
+
+        job = GenerationJob(
+            job_id=job_id,
+            command=cmd,
+            input_filename=input_filename,
+            output_filename=output_filename,
+            metadata=metadata,
+        )
+
+        with _JOBS_LOCK:
+            active_job_id = _ACTIVE_JOB_ID
+            if active_job_id is None:
+                _JOBS[job_id] = job
+                _ACTIVE_JOB_ID = job_id
+        if active_job_id is not None:
+            self.send_json(
+                {
+                    "error": "Ya hay una generación en curso. Espera a que termine o cancélala.",
+                    "active_job_id": active_job_id,
+                },
+                HTTPStatus.CONFLICT,
+            )
+            return
+
+        if image_data_url:
+            try:
+                input_path.write_bytes(image_bytes)
+            except OSError as exc:
+                with _JOBS_LOCK:
+                    del _JOBS[job_id]
+                    _ACTIVE_JOB_ID = None
+                self.send_json({"error": f"No se pudo guardar la imagen: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+        worker = threading.Thread(
+            target=run_generation_worker,
+            args=(job, cmd, steps),
+            daemon=True,
+        )
+        worker.start()
+
+        self.send_json(job.to_dict(), HTTPStatus.ACCEPTED)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Interfaz web local para FLUX.2 Klein + LoRA Pop Art.")
+    parser.add_argument("--host", default="127.0.0.1", help="Dirección de escucha (por defecto: 127.0.0.1).")
+    parser.add_argument("--port", type=int, help="Puerto HTTP. Si se omite, busca uno libre a partir de 8765.")
+    parser.add_argument("--open", action="store_true", help="Abre el navegador al iniciar.")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    ensure_dirs()
+    ports = (args.port,) if args.port is not None else range(8765, 8775)
+    for port in ports:
+        try:
+            server = ThreadingHTTPServer((args.host, port), PopArtHandler)
+            break
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE:
+                print(f"No se pudo iniciar el servidor: {exc}", file=sys.stderr)
+                return 1
+    else:
+        print("Puerto ocupado. Indica otro con --port, por ejemplo --port 8780.", file=sys.stderr)
+        return 1
+    url = f"http://{args.host}:{server.server_port}"
+    print(f"Pop Art Studio iniciado en {url}", flush=True)
+    mflux_bin = find_mflux_edit_bin()
+    if mflux_bin:
+        print(f"MFLUX detectado: {mflux_bin}", flush=True)
+    else:
+        print(
+            f"AVISO: MFLUX no detectado todavía. Instálalo con: {detect_python_setup_command()}",
+            flush=True,
+        )
+    if args.open:
+        threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nCerrando servidor...", flush=True)
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

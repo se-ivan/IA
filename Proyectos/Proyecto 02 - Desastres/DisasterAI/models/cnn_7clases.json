@@ -1,0 +1,20 @@
+{
+  "classes": [
+    "earthquake",
+    "flood",
+    "storm",
+    "fire",
+    "landslide",
+    "no_disaster",
+    "tsunami"
+  ],
+  "nombres": [
+    "terremoto",
+    "inundación",
+    "tornado/huracán",
+    "incendio",
+    "deslave",
+    "sin desastre",
+    "tsunami"
+  ]
+}
