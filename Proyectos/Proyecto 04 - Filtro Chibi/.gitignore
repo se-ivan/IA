@@ -21,3 +21,4 @@ outputs/**
 *.ckpt
 *.checkpoint.zip
 *.metadata.json
+respaldo_codigo_original/

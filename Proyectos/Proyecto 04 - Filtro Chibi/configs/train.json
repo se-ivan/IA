@@ -9,7 +9,7 @@
   "gradient_checkpointing": true,
   "max_resolution": 512,
   "training_loop": {
-    "num_epochs": 20,
+    "num_epochs": 12,
     "batch_size": 1,
     "timestep_low": 25,
     "timestep_high": 40
@@ -20,11 +20,11 @@
   },
   "checkpoint": {
     "output_path": "runs/lora",
-    "save_frequency": 5
+    "save_frequency": 4
   },
   "monitoring": {
-    "plot_frequency": 5,
-    "generate_image_frequency": 5
+    "plot_frequency": 4,
+    "generate_image_frequency": 4
   },
   "lora_layers": {
     "targets": [

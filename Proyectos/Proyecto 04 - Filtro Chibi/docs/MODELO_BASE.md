@@ -25,10 +25,11 @@ La variante Base sirve para el entrenamiento, pero MFLUX advierte que normalment
 ## Por qué los filtros no cuestan lo mismo
 
 - **Mosaico:** el más fácil como filtro funcional y exacto. Puede implementarse con OpenCV/Pillow sin fine-tuning ni dataset; si se desea un filtro de mosaico geométrico repetible, esa es la mejor ruta.
-- **Pop Art:** el más sencillo de los tres para aprender mediante LoRA, porque suele tener colores planos, contornos marcados y paletas repetibles.
+- **Pop Art:** sencillo de aprender mediante LoRA, porque suele tener colores planos, contornos marcados y paletas repetibles (fue la primera versión del proyecto).
+- **Chibi:** también adecuado para LoRA: contornos limpios, colores planos y proporciones muy reconocibles (cabeza grande, cuerpo pequeño, ojos grandes).
 - **Ghibli:** el más difícil de aprender de manera consistente; el estilo cubre escenas, iluminación, personajes y fondos variados.
 
-El filtro ya está elegido: Pop Art. El dataset inicial usa el token activador `popart_style`; los ejemplos de internet se conservan con su procedencia registrada. No se incorporan salidas generadas por Magnific porque sus términos prohíben entrenar otros modelos con ellas. La licencia estándar de su stock también prohíbe usos de IA/ML; solo una licencia especial explícita podría habilitarlo.
+El filtro elegido es chibi. El dataset usa el token activador `chibi_style`; los ejemplos de internet se conservan con su procedencia registrada. No se incorporan salidas generadas por Magnific porque sus términos prohíben entrenar otros modelos con ellas. La licencia estándar de su stock también prohíbe usos de IA/ML; solo una licencia especial explícita podría habilitarlo.
 
 ## Referencias
 
