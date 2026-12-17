@@ -15,9 +15,9 @@
     // Si falta "chibi_style" en el prompt, el servidor lo agrega al inicio.
     ensure_trigger: true,
     // Pasos de difusión: más pasos = más detalle pero más lento (~1.6 s por paso).
-    steps: 12,
+    steps: 20,
     // Fuerza del prompt; 1.0 hace una sola pasada por paso (más rápido), >1 hace dos.
-    guidance: 1.0,
+    guidance: 1.5,
     // Lado más largo de la imagen de salida en píxeles (se reescala la entrada).
     max_size: 512,
     // Cuantización de los pesos (8 bits): menos memoria y más velocidad, mínima pérdida.
@@ -35,9 +35,9 @@
   const MAX_IMAGE_MB = 25; // Debe coincidir con MAX_IMAGE_MB de app/server.py
   const MAX_IMAGE_BYTES = MAX_IMAGE_MB * BYTES_PER_MB;
   const ALLOWED_MIME_TYPES = /^image\/(png|jpeg|webp)$/; // Tipos de imagen aceptados
-  const ALLOWED_EXTENSIONS = /\.(png|jpe?g|webp)$/i;      // Respaldo si el navegador no da el tipo
+  const ALLOWED_EXTENSIONS = /\.(png|jpe?g|webp)$/i;      
   const UPLOAD_FILENAME = "imagen.png";                    // Nombre con el que se envía la imagen
-  const POLL_INTERVAL_MS = 900;                            // Cada cuánto se consulta el progreso
+  const POLL_INTERVAL_MS = 900;                           
   const LOADING_TEXT = "Generando…";
 
   // ===========================================================================

@@ -3,7 +3,7 @@
 #
 # Uso:  ./scripts/run_i2i.sh IMAGEN_ENTRADA "INSTRUCCIÓN" [IMAGEN_SALIDA]
 # Ejemplo con LoRA:
-#   LORA_PATH=models/0000028_adapter.safetensors LORA_SCALE=0.85 STEPS=12 GUIDANCE=1.0 \
+#   LORA_PATH=models/0000236_adapter.safetensors LORA_SCALE=0.85 STEPS=12 GUIDANCE=1.0 \
 #     ./scripts/run_i2i.sh foto.png "chibi_style, ..." outputs/resultado.png
 set -euo pipefail
 

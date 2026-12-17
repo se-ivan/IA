@@ -74,7 +74,7 @@ Cada entrada dice **en qué capas** se agregan las matrices LoRA y con qué **ra
 
 | Campo | Valor | Qué significa |
 |---|---|---|
-| `checkpoint.output_path` | `runs/lora` | Carpeta donde se guardan los checkpoints (`runs/lora/checkpoints/0000028_checkpoint.zip`, etc.). |
+| `checkpoint.output_path` | `runs/lora` | Carpeta donde se guardan los checkpoints (`runs/lora/checkpoints/0000236_checkpoint.zip`, etc.). |
 | `checkpoint.save_frequency` | `4` | Guarda un checkpoint cada 4 pasos. Cada ZIP trae el adaptador, el estado del optimizador y la posición del dataset, así que se puede **reanudar**. Más bajo = más seguro ante cortes, pero ocupa más disco (~133 MB cada uno). |
 | `monitoring.plot_frequency` | `4` | Cada 4 pasos actualiza la gráfica de la pérdida (loss). |
 | `monitoring.generate_image_frequency` | `4` | Cada 4 pasos genera una imagen de validación para ver cómo va el estilo (es parte de por qué cada paso tarda). Subirlo acelera el entrenamiento. |
@@ -86,9 +86,20 @@ Cada entrada dice **en qué capas** se agregan las matrices LoRA y con qué **ra
 ./scripts/run_train.sh
 
 # Reanudar desde un checkpoint (comprobar antes con --dry-run)
-.venv/bin/mflux-train --resume runs/lora/checkpoints/0000028_checkpoint.zip --dry-run
-.venv/bin/mflux-train --resume runs/lora/checkpoints/0000028_checkpoint.zip
+.venv/bin/mflux-train --resume runs/lora/checkpoints/0000236_checkpoint.zip --dry-run
+.venv/bin/mflux-train --resume runs/lora/checkpoints/0000236_checkpoint.zip
 ```
 
 Para usar el resultado, extrae `NNNNNNN_adapter.safetensors` del ZIP a `models/`
 (la interfaz también lo hace sola si `models/` está vacía).
+
+## Resultado del entrenamiento (12 épocas, 264 pasos)
+
+- **Duración:** unas 7.5 h en total (45 min + 6 h 47 min reanudado) en el Mac de 24 GB (la mayor parte se va en las imágenes de vista previa cada 4 pasos).
+- **Pérdida (loss) media por época:** 0.18 en la época 1, entre 0.17 y 0.19 a la mitad, 0.15 en las épocas 10–11 y 0.19 en la 12. Es muy ruidosa
+  (cada paso usa una sola imagen y un nivel de ruido al azar), así que sirve poco para elegir el checkpoint; las vistas previas sirven más.
+- **Evolución del estilo (vistas previas):** desde la época 1 ya hay cabeza grande, ojos grandes y rubor; hacia la época 2 aparecen deformaciones
+  (cara, colores); entre las épocas 6 y 10 el estilo es estable y limpio; **desde el paso ~244 (época 11) se sobreajusta**: cambian los colores a azul
+  y en los pasos 256–264 la imagen se convierte en un fondo lleno de bocetos pequeños, como una hoja de stickers.
+- **Checkpoint elegido:** `0000236` (época ~10.7), que está en `models/0000236_adapter.safetensors`. Se conservan también 132, 200 y 264 en `runs/lora/checkpoints/`.
+- **Para el próximo entrenamiento:** bastan ~10 épocas (220 pasos), o bajar `learning_rate` a 5e-5 si se quieren 12; y subir `generate_image_frequency` para que sea más rápido.
