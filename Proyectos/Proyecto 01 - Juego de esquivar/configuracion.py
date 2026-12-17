@@ -132,6 +132,8 @@ ESCALA_VELOCIDAD = 100.0  # las velocidades se multiplican para quedar cerca de 
 # Fotogramas futuros en que se revisa el riesgo de cada dirección.
 PASOS_RIESGO = (2, 4, 6, 9, 12, 16, 20, 25)
 FRACCION_TOPE_RIESGO = 0.25  # más lejos que 1/4 de la diagonal ya cuenta como seguro
+# Además, el modelo ve hacia dónde se movía en el fotograma anterior (su
+# "memoria"): sin eso no sabe si va de subida o de bajada en una vuelta.
 
 # ==========================================================================
 # 5. MODELOS (hiperparámetros)
@@ -165,7 +167,11 @@ AJUSTE_PLIEGUES = 3
 # Con menos fotogramas que esto, la comparación es ruido y se usan valores fijos.
 POCOS_DATOS = 3000
 POCOS_DATOS_MLP_PENALIZACION = 1.0
-POCOS_DATOS_ARBOL_MUESTRAS_HOJA = 5
+POCOS_DATOS_ARBOL_MUESTRAS_HOJA = 20
+
+# Los fotogramas en que cambiaste de tecla pesan más al entrenar. Si no, el
+# modelo aprende a repetir siempre la dirección anterior y nunca da la vuelta.
+PESO_CAMBIO_DE_TECLA = 8.0
 
 # ==========================================================================
 # 6. ENTRENAMIENTO Y VALIDACIÓN
@@ -175,14 +181,19 @@ FOTOGRAMAS_POR_BLOQUE = 450  # ~10 s; la validación corta las partidas en bloqu
 MAXIMA_FRACCION_UNA_PARTIDA = 0.5  # si una partida pesa más, se valida por bloques
 NUCLEOS_VALIDACION = -1  # -1 = todos los núcleos
 
-# Avisos sobre la calidad de los datos
-AVISO_PARTIDAS_MINIMAS = 15
-AVISO_FRACCION_UNA_PARTIDA = 0.4
-AVISO_FRACCION_MINIMA_ACCION = 0.03
-AVISO_FRACCION_EN_PARED = 0.4
+# ==========================================================================
+# 7. MODO AUTOMÁTICO
+# ==========================================================================
+# El modelo decide cada N fotogramas y mantiene la tecla entre decisiones,
+# como una persona. Evita que cambie de dirección en cada fotograma (temblor).
+FOTOGRAMAS_POR_DECISION = 3
+# Si casi nunca empujaste contra una pared al jugar (menos de esta fracción
+# del tiempo), el modelo tampoco lo hace: usa la siguiente dirección más
+# probable. Empujar contra la pared no mueve al jugador y lo deja pegado.
+UMBRAL_EMPUJAR_PARED = 0.02
 
 # ==========================================================================
-# 7. MODELOS GUARDADOS
+# 8. MODELOS GUARDADOS
 # ==========================================================================
 VERSION_FORMATO_MODELO = 2
 CARPETA_MODELOS = "modelos"

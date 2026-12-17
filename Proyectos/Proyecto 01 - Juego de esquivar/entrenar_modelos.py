@@ -21,15 +21,17 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, classification_report, f1_score
 from sklearn.model_selection import GroupKFold
 from sklearn.neural_network import MLPClassifier
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-from caracteristicas import NOMBRES_CARACTERISTICAS, calcular_caracteristicas
+from caracteristicas import NOMBRES_CARACTERISTICAS, calcular_caracteristicas, empuja_contra_pared
 from configuracion import (
+    ACCION_A_DIRS,
     ACCIONES,
     AJUSTE_ARBOL_MUESTRAS_HOJA,
     AJUSTE_MARGEN_MINIMO,
@@ -38,15 +40,10 @@ from configuracion import (
     ARBOL_CRITERIO,
     ARBOL_MUESTRAS_MINIMAS_HOJA,
     ARBOL_PROFUNDIDAD_MAXIMA,
-    AVISO_FRACCION_EN_PARED,
-    AVISO_FRACCION_MINIMA_ACCION,
-    AVISO_FRACCION_UNA_PARTIDA,
-    AVISO_PARTIDAS_MINIMAS,
     CARPETA_DATOS,
     CARPETA_MODELOS,
     COLUMNAS_ESTADO,
     FOTOGRAMAS_POR_BLOQUE,
-    MARGEN_PARED,
     MAXIMA_FRACCION_UNA_PARTIDA,
     MLP_ACTIVACION,
     MLP_CAPAS_OCULTAS,
@@ -59,11 +56,13 @@ from configuracion import (
     MLP_TAMANO_LOTE,
     MLP_TASA_APRENDIZAJE,
     NUCLEOS_VALIDACION,
+    PESO_CAMBIO_DE_TECLA,
     PLIEGUES_VALIDACION,
     POCOS_DATOS,
     POCOS_DATOS_ARBOL_MUESTRAS_HOJA,
     POCOS_DATOS_MLP_PENALIZACION,
     SEMILLA,
+    UMBRAL_EMPUJAR_PARED,
     VERSION_FORMATO_MODELO,
 )
 
@@ -81,9 +80,9 @@ AJUSTE_POCOS_DATOS = {
     "arbol_decision": {"min_samples_leaf": POCOS_DATOS_ARBOL_MUESTRAS_HOJA},
 }
 
-# Avisos de sklearn que no indican ningún problema.
-warnings.filterwarnings("ignore", message=".*y_pred contains classes not in y_true.*")
-warnings.filterwarnings("ignore", message=".*batch_size.*")
+# Sin avisos de sklearn al entrenar.
+warnings.filterwarnings("ignore", category=UserWarning)
+warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
 
 # ==========================================================================
@@ -189,6 +188,30 @@ def ordenar_por_partida(df: pd.DataFrame) -> pd.DataFrame:
     return ordenado
 
 
+def direccion_anterior(df: pd.DataFrame) -> np.ndarray:
+    """(dx, dy) del fotograma anterior de la misma partida; (0, 0) en el primero."""
+    anterior = df.groupby(["archivo", "episodio"], sort=False)["accion"].shift(1)
+    anterior = anterior.fillna(0).astype(int)
+    return np.array([ACCION_A_DIRS[a] for a in anterior], dtype=float).reshape(-1, 2)
+
+
+def pesos_por_cambio(df: pd.DataFrame) -> np.ndarray:
+    """Peso de cada fotograma: más alto donde cambiaste de tecla."""
+    anterior = df.groupby(["archivo", "episodio"], sort=False)["accion"].shift(1).fillna(-1)
+    cambio = anterior.to_numpy() != df["accion"].to_numpy()
+    return np.where(cambio, PESO_CAMBIO_DE_TECLA, 1.0)
+
+
+def fraccion_empujando_pared(df: pd.DataFrame) -> float:
+    """Parte del tiempo en que empujaste contra una pared que ya tocabas."""
+    direcciones = np.array([ACCION_A_DIRS[a] for a in df["accion"]], dtype=float).reshape(-1, 2)
+    empuja = empuja_contra_pared(
+        df["player_x"].to_numpy(float), df["player_y"].to_numpy(float),
+        direcciones[:, 0], direcciones[:, 1], df["ancho"].to_numpy(float), df["alto"].to_numpy(float),
+    )
+    return float(np.mean(empuja))
+
+
 def grupos_por_bloque(df: pd.DataFrame, largo_bloque: int) -> np.ndarray:
     """Corta cada partida en bloques de tiempo para la validación cruzada."""
     clave = (
@@ -208,28 +231,6 @@ def grupos_para_ajuste(df: pd.DataFrame, grupos_bloque: np.ndarray) -> np.ndarra
     if len(tamanos) < 3 or tamanos.max() > MAXIMA_FRACCION_UNA_PARTIDA * len(grupos_partida):
         return grupos_bloque
     return grupos_partida
-
-
-def diagnostico(df: pd.DataFrame, conteo: Counter, partidas: pd.Series) -> list[str]:
-    """Avisos sobre la calidad de los datos."""
-    avisos = []
-    total = sum(conteo.values())
-    if len(partidas) < AVISO_PARTIDAS_MINIMAS:
-        avisos.append(f"Solo {len(partidas)} partidas: intenta llegar a 20 o más.")
-    if partidas.max() / total > AVISO_FRACCION_UNA_PARTIDA:
-        avisos.append("Una sola partida domina los datos: juega más partidas y más variadas.")
-    for accion, nombre in ACCIONES.items():
-        if conteo.get(accion, 0) / total < AVISO_FRACCION_MINIMA_ACCION:
-            avisos.append(f"Pocos ejemplos de '{nombre}' ({conteo.get(accion, 0)}).")
-    jugador_x = df["player_x"] / df["ancho"]
-    jugador_y = df["player_y"] / df["alto"]
-    en_pared = (
-        (jugador_x < MARGEN_PARED) | (jugador_x > 1 - MARGEN_PARED)
-        | (jugador_y < MARGEN_PARED) | (jugador_y > 1 - MARGEN_PARED)
-    ).mean()
-    if en_pared > AVISO_FRACCION_EN_PARED:
-        avisos.append(f"El {en_pared:.0%} del tiempo estás pegado a una pared.")
-    return avisos
 
 
 # ==========================================================================
@@ -261,10 +262,16 @@ def crear_modelos() -> dict[str, Any]:
     return {"mlp": mlp, "arbol_decision": arbol}
 
 
-def elegir_ajuste(nombre, modelo, X, y, grupos, log):
+def ajustar(modelo, X, y, pesos):
+    """Entrena con un peso por fotograma (en el MLP el peso va al último paso)."""
+    if isinstance(modelo, Pipeline):
+        return modelo.fit(X, y, **{f"{modelo.steps[-1][0]}__sample_weight": pesos})
+    return modelo.fit(X, y, sample_weight=pesos)
+
+
+def elegir_ajuste(nombre, modelo, X, y, pesos, grupos, log):
     """Prueba los valores de AJUSTES y se queda con el que mejor predice partidas no vistas."""
-    if len(X) < POCOS_DATOS:
-        log(f"  Pocos datos ({len(X)} fotogramas): ajuste fijo, sin comparar.")
+    if len(X) < POCOS_DATOS:  # la comparación sería ruido
         return clone(modelo).set_params(**AJUSTE_POCOS_DATOS[nombre])
     n_pliegues = min(AJUSTE_PLIEGUES, len(np.unique(grupos)))
     if n_pliegues < 2:
@@ -274,7 +281,7 @@ def elegir_ajuste(nombre, modelo, X, y, grupos, log):
     for ajuste in AJUSTES[nombre]:
         candidato = clone(modelo).set_params(**ajuste)
         aciertos = [
-            accuracy_score(y[prueba], clone(candidato).fit(X[entreno], y[entreno]).predict(X[prueba]))
+            accuracy_score(y[prueba], ajustar(clone(candidato), X[entreno], y[entreno], pesos[entreno]).predict(X[prueba]))
             for entreno, prueba in GroupKFold(n_splits=n_pliegues).split(X, y, grupos)
         ]
         acierto = float(np.mean(aciertos))
@@ -298,16 +305,16 @@ def metricas(y_real, y_predicho) -> dict[str, float]:
     }
 
 
-def _entrenar_pliegue(modelo, X_entreno, y_entreno, X_prueba, indices_prueba):
-    entrenado = clone(modelo).fit(X_entreno, y_entreno)
+def _entrenar_pliegue(modelo, X_entreno, y_entreno, pesos_entreno, X_prueba, indices_prueba):
+    entrenado = ajustar(clone(modelo), X_entreno, y_entreno, pesos_entreno)
     return indices_prueba, entrenado.predict(X_prueba)
 
 
-def validacion_cruzada(modelo, X, y, grupos, n_pliegues, n_nucleos):
+def validacion_cruzada(modelo, X, y, pesos, grupos, n_pliegues, n_nucleos):
     n_pliegues = min(n_pliegues, len(np.unique(grupos)))
     predicciones = np.empty_like(y)
     salidas = joblib.Parallel(n_jobs=n_nucleos)(
-        joblib.delayed(_entrenar_pliegue)(modelo, X[entreno], y[entreno], X[prueba], prueba)
+        joblib.delayed(_entrenar_pliegue)(modelo, X[entreno], y[entreno], pesos[entreno], X[prueba], prueba)
         for entreno, prueba in GroupKFold(n_splits=n_pliegues).split(X, y, grupos)
     )
     por_pliegue = []
@@ -337,7 +344,8 @@ def nombre_de_version(carpeta: Path, pedido: str | None) -> str:
     return final
 
 
-def guardar_modelo(modelo, nombre: str, nombre_version: str, version_dir: Path, salida: Path, archivos: list[str]) -> None:
+def guardar_modelo(modelo, nombre: str, nombre_version: str, version_dir: Path, salida: Path,
+                   archivos: list[str], evitar_paredes: bool) -> None:
     ruta = version_dir / f"{nombre}.joblib"
     paquete = {
         "version": VERSION_FORMATO_MODELO,
@@ -346,6 +354,7 @@ def guardar_modelo(modelo, nombre: str, nombre_version: str, version_dir: Path, 
         "acciones": ACCIONES,
         "nombre_version": nombre_version,
         "archivos": archivos,
+        "evitar_empujar_pared": evitar_paredes,
     }
     joblib.dump(paquete, ruta)
     # Copia como "actual" (la que carga el juego con 1/2).
@@ -379,12 +388,13 @@ def entrenar(
             "al menos dos acciones distintas para aprender algo."
         )
 
-    # X: una fila por fotograma con las 40 características. y: la acción que tomaste.
-    X = calcular_caracteristicas(df, df["ancho"].to_numpy(), df["alto"].to_numpy())
+    # X: una fila por fotograma con sus características. y: la acción que tomaste.
+    X = calcular_caracteristicas(df, df["ancho"].to_numpy(), df["alto"].to_numpy(), direccion_anterior(df))
     y = df["accion"].to_numpy()
+    pesos = pesos_por_cambio(df)
+    evitar_paredes = fraccion_empujando_pared(df) < UMBRAL_EMPUJAR_PARED
     grupos = grupos_por_bloque(df, FOTOGRAMAS_POR_BLOQUE)
-    if validar and len(np.unique(grupos)) < 2:
-        log("(Pocos datos para validación cruzada: se entrena sin validar.)")
+    if len(np.unique(grupos)) < 2:  # no alcanza para validación cruzada
         validar = False
 
     conteo = Counter(y.tolist())
@@ -392,8 +402,6 @@ def entrenar(
     log(f"Archivos: {', '.join(ruta.name for ruta in csvs)}")
     log(f"Fotogramas: {len(df)}   Partidas: {len(partidas)}")
     log("Acciones: " + ", ".join(f"{ACCIONES[a]} {c / len(y):.0%}" for a, c in sorted(conteo.items())))
-    for aviso in diagnostico(df, conteo, partidas):
-        log("  ! " + aviso)
 
     # --- Carpeta de la versión ---
     salida = Path(salida)
@@ -408,6 +416,7 @@ def entrenar(
         "fotogramas": len(df),
         "partidas": int(len(partidas)),
         "acciones": {ACCIONES[a]: c for a, c in sorted(conteo.items())},
+        "evitar_empujar_pared": evitar_paredes,
         "modelos": {},
     }
 
@@ -417,7 +426,7 @@ def entrenar(
     for nombre in modelos:
         inicio = time.perf_counter()
         log(f"Entrenando {nombre} ...")
-        modelo = elegir_ajuste(nombre, modelos_base[nombre], X, y, grupos_ajuste, log)
+        modelo = elegir_ajuste(nombre, modelos_base[nombre], X, y, pesos, grupos_ajuste, log)
         ajuste = {
             param.split("__")[-1]: valor
             for param, valor in modelo.get_params().items()
@@ -427,7 +436,7 @@ def entrenar(
         resultados["modelos"][nombre] = {"ajuste": ajuste}
 
         if validar:
-            cv = validacion_cruzada(modelo, X, y, grupos, PLIEGUES_VALIDACION, NUCLEOS_VALIDACION)
+            cv = validacion_cruzada(modelo, X, y, pesos, grupos, PLIEGUES_VALIDACION, NUCLEOS_VALIDACION)
             resumen = cv["resumen"]
             log(f"=== {nombre} (validación cruzada, {cv['pliegues']} pliegues) ===")
             for metrica in ("accuracy", "balanced_accuracy", "f1_macro"):
@@ -438,8 +447,8 @@ def entrenar(
             ))
             resultados["modelos"][nombre]["validacion_cruzada"] = resumen
 
-        modelo.fit(X, y)
-        guardar_modelo(modelo, nombre, nombre_version, version_dir, salida, resultados["archivos"])
+        ajustar(modelo, X, y, pesos)
+        guardar_modelo(modelo, nombre, nombre_version, version_dir, salida, resultados["archivos"], evitar_paredes)
         log(f"{nombre} listo ({time.perf_counter() - inicio:.0f} s)")
 
     texto = json.dumps(resultados, ensure_ascii=False, indent=2, default=str)
@@ -484,7 +493,6 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    print("En el juego: 1 = MLP, 2 = árbol, V = elegir otra versión. También puedes entrenar con T.")
     return 0
 
 

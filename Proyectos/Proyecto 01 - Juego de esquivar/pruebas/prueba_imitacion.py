@@ -38,6 +38,7 @@ MAX_MOVIMIENTO = 0.05
 MIN_IZQUIERDA = 0.8  # control: si siempre vas a la izquierda
 MIN_MOVIMIENTO = 0.5  # control: si siempre te mueves
 SEMILLAS = (0, 1, 2, 3)
+MAX_TEMBLOR_POR_SEGUNDO = 0.2  # veces por segundo que va A, B y regresa a A
 
 _juego: Juego | None = None
 
@@ -119,6 +120,9 @@ def entrenar_y_jugar(fases, segundos_auto: float = 60, semilla: int = 0) -> dict
             resultados[tipo] = {
                 "se_mueve": sum(a != ACCION_QUIETO for a in acciones) / n,
                 "por_accion": {a: acciones.count(a) / n for a in set(acciones)},
+            "temblor_s": sum(
+                1 for i in range(2, n) if acciones[i] == acciones[i - 2] != acciones[i - 1]
+            ) / n * FPS,
             }
     n = len(acciones_humano)
     resultados["humano"] = {
@@ -139,6 +143,16 @@ def moverse_al_azar(cada: int = 20):
         if frame % cada == 0:
             estado["dir"] = accion_a_dirs(random.randint(1, 8))
         return estado["dir"]
+
+    return politica
+
+
+def dar_vueltas(cada: int = 18):
+    """Gira por las 8 direcciones en orden, como dar vueltas en el centro."""
+    orden = [1, 6, 4, 8, 2, 7, 3, 5]  # arriba, arr-der, der, aba-der, abajo, aba-izq, izq, arr-izq
+
+    def politica(frame: int):
+        return accion_a_dirs(orden[(frame // cada) % len(orden)])
 
     return politica
 
@@ -190,6 +204,15 @@ def test_control_si_te_mueves_el_modelo_se_mueve():
     return r
 
 
+def test_si_das_vueltas_el_modelo_no_tiembla():
+    r = entrenar_y_jugar([(60, dar_vueltas())])
+    for tipo in ARCHIVOS_MODELO:
+        assert r[tipo]["temblor_s"] <= MAX_TEMBLOR_POR_SEGUNDO, (
+            f"{tipo} tembló {r[tipo]['temblor_s']:.2f} veces por segundo"
+        )
+    return r
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pruebas de imitación del MLP y el árbol.")
     parser.add_argument("--quieto", type=float, default=90, help="segundos quieto (60 a 120)")
@@ -204,6 +227,8 @@ def main() -> int:
          test_control_si_vas_a_la_izquierda_el_modelo_va_a_la_izquierda),
         ("Control: siempre moviéndote -> el modelo se mueve",
          test_control_si_te_mueves_el_modelo_se_mueve),
+        ("Das vueltas -> el modelo no tiembla (no va y viene entre dos direcciones)",
+         test_si_das_vueltas_el_modelo_no_tiembla),
     ]
     fallos = 0
     for nombre, prueba in pruebas:
@@ -217,7 +242,7 @@ def main() -> int:
         if r:
             print(f"   tú te moviste el {r['humano']['se_mueve']:.1%} de {r['humano']['fotogramas']} fotogramas")
             for tipo in ARCHIVOS_MODELO:
-                print(f"   {tipo:<6} se movió el {r[tipo]['se_mueve']:.1%} del tiempo")
+                print(f"   {tipo:<6} se movió el {r[tipo]['se_mueve']:.1%} del tiempo, temblor {r[tipo]['temblor_s']:.2f}/s")
         print(f"   {estado}")
     print("\nTodas las pruebas pasaron." if not fallos else f"\n{fallos} prueba(s) fallaron.")
     return 1 if fallos else 0

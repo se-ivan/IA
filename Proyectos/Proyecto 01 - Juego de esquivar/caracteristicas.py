@@ -37,6 +37,7 @@ NOMBRES_CARACTERISTICAS = (
     + ["persig_dx", "persig_dy", "persig_dist", "jugador_x", "jugador_y", "pared_min"]
     + [f"riesgo_pelota_{ACCIONES[a]}" for a in sorted(ACCIONES)]
     + [f"riesgo_persig_{ACCIONES[a]}" for a in sorted(ACCIONES)]
+    + ["dir_anterior_x", "dir_anterior_y"]
 )
 
 
@@ -152,14 +153,30 @@ def riesgo_por_direccion(col, ancho, alto):
     )
 
 
+def empuja_contra_pared(x, y, dx, dy, ancho, alto):
+    """True donde la dirección (dx, dy) va contra una pared que el jugador ya toca."""
+    escala = _escala(ancho, alto)
+    medio_ancho_jugador = np.floor(JUGADOR_ANCHO * escala) / 2
+    medio_alto_jugador = np.floor(JUGADOR_ALTO * escala) / 2
+    return (
+        ((dx < 0) & (x <= medio_ancho_jugador + 1))
+        | ((dx > 0) & (x >= ancho - medio_ancho_jugador - 1))
+        | ((dy < 0) & (y <= medio_alto_jugador + 1))
+        | ((dy > 0) & (y >= alto - medio_alto_jugador - 1))
+    )
+
+
 # --------------------------------------------------------------------------
 # Todas las características
 # --------------------------------------------------------------------------
-def calcular_caracteristicas(datos: Mapping[str, Any], ancho: Any, alto: Any) -> np.ndarray:
+def calcular_caracteristicas(
+    datos: Mapping[str, Any], ancho: Any, alto: Any, direccion_anterior: Any = (0, 0)
+) -> np.ndarray:
     """Convierte columnas crudas en la matriz de características del modelo.
 
     ``datos`` puede ser un DataFrame, un dict de arreglos o un dict de números
     (un solo fotograma). ``ancho`` y ``alto`` pueden ser escalares o arreglos.
+    ``direccion_anterior`` es (dx, dy) del fotograma anterior, o un arreglo n x 2.
     """
     col = {k: np.atleast_1d(np.asarray(datos[k], dtype=float)) for k in COLUMNAS_ESTADO}
     ancho = np.asarray(ancho, dtype=float)
@@ -189,4 +206,5 @@ def calcular_caracteristicas(datos: Mapping[str, Any], ancho: Any, alto: Any) ->
     ancho_por_fila = np.broadcast_to(ancho, (n_fotogramas,)).astype(float)
     alto_por_fila = np.broadcast_to(alto, (n_fotogramas,)).astype(float)
     riesgo_pelota, riesgo_perseguidor = riesgo_por_direccion(col, ancho_por_fila, alto_por_fila)
-    return np.hstack([pelota1, pelota2, perseguidor_y_jugador, riesgo_pelota, riesgo_perseguidor])
+    anterior = np.broadcast_to(np.asarray(direccion_anterior, dtype=float), (n_fotogramas, 2))
+    return np.hstack([pelota1, pelota2, perseguidor_y_jugador, riesgo_pelota, riesgo_perseguidor, anterior])

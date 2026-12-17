@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+import numpy as np
 import pygame
 
 from caracteristicas import NOMBRES_CARACTERISTICAS, calcular_caracteristicas
@@ -45,6 +46,7 @@ from configuracion import (
     DIRS_A_ACCION,
     FACTOR_ESCALA,
     FOTOGRAMAS_POR_CUADRO_ANIMACION,
+    FOTOGRAMAS_POR_DECISION,
     FPS,
     FRACCION_PANTALLA,
     JUGADOR_ALTO,
@@ -218,6 +220,10 @@ class Juego:
         self.modelo_tipo = "mlp"
         self.modelo_ruta: Optional[str] = None  # None = la versión "actual"
         self.modelo_nombre_version = "actual"
+        self.n_caracteristicas = len(NOMBRES_CARACTERISTICAS)  # los modelos viejos usan menos
+        self.direccion_auto = (0, 0)  # última dirección que eligió el modelo
+        self.fotogramas_hasta_decidir = 0
+        self.evitar_paredes = True  # se lee del modelo: False si tú empujabas contra las paredes
 
         self.jugador = pygame.Rect(0, 0, *self.tamano_jugador)
         self.pelotas: List[Pelota] = []
@@ -251,6 +257,8 @@ class Juego:
         self.inicio_episodio = len(self.datos)
         self.jugador.center = (self.w // 2, self.h // 2)
         self.frames_vivos = 0
+        self.direccion_auto = (0, 0)
+        self.fotogramas_hasta_decidir = 0
 
         self.pelotas.clear()
         for i in range(NUMERO_PELOTAS):
@@ -462,7 +470,8 @@ class Juego:
                 return "Archivo de modelo inválido; vuelve a entrenarlo."
             if paquete.get("version") != VERSION_FORMATO_MODELO:
                 return "Modelo de una versión vieja del juego; vuelve a entrenar."
-            if paquete.get("caracteristicas") != NOMBRES_CARACTERISTICAS:
+            nombres = paquete.get("caracteristicas") or []
+            if not nombres or nombres != NOMBRES_CARACTERISTICAS[:len(nombres)]:
                 return "Las características no coinciden; vuelve a entrenar."
             if paquete.get("acciones") != ACCIONES:
                 return "Las etiquetas de acciones no coinciden; vuelve a entrenar."
@@ -474,18 +483,54 @@ class Juego:
 
         self.modelo = modelo
         self.modelo_entrenado = True
+        self.n_caracteristicas = len(nombres)
+        self.evitar_paredes = bool(paquete.get("evitar_empujar_pared", True))
         return f"Cargado: {NOMBRES_MODELO[tipo]} (versión {self.modelo_nombre_version})"
 
     def decision_auto(self) -> Tuple[int, int]:
-        """El modelo elige la dirección a partir del estado actual."""
+        """El modelo elige la dirección cada FOTOGRAMAS_POR_DECISION y la mantiene entre decisiones."""
         if not self.modelo_entrenado or self.modelo is None:
             return 0, 0
+        if self.fotogramas_hasta_decidir > 0:
+            self.fotogramas_hasta_decidir -= 1
+            return self.direccion_auto
+        self.fotogramas_hasta_decidir = FOTOGRAMAS_POR_DECISION - 1
+
         muestra = self.construir_sample(0, 0)
-        entrada = calcular_caracteristicas(asdict(muestra), self.w, self.h)
-        accion = int(self.modelo.predict(entrada)[0])
-        if accion not in ACCIONES:
-            return 0, 0
-        return accion_a_dirs(accion)
+        entrada = calcular_caracteristicas(asdict(muestra), self.w, self.h, self.direccion_auto)
+        probabilidades = self.modelo.predict_proba(entrada[:, :self.n_caracteristicas])[0]
+        self.direccion_auto = self._elegir_direccion(probabilidades)
+        return self.direccion_auto
+
+    def _elegir_direccion(self, probabilidades) -> Tuple[int, int]:
+        """La acción más probable; si empuja contra una pared, se desliza o usa la siguiente."""
+        for indice in np.argsort(-probabilidades, kind="stable"):
+            if probabilidades[indice] <= 0:
+                break
+            accion = int(self.modelo.classes_[indice])
+            if accion not in ACCIONES:
+                continue
+            dx, dy = accion_a_dirs(accion)
+            if not self.evitar_paredes or accion == ACCION_QUIETO:
+                return dx, dy
+            dx, dy = self._sin_empujar_pared(dx, dy)
+            if (dx, dy) != (0, 0):
+                return dx, dy
+        # Ninguna acción probable sirve (p. ej. en una esquina): volver hacia el centro.
+        return self._hacia_el_centro()
+
+    def _sin_empujar_pared(self, dx: int, dy: int) -> Tuple[int, int]:
+        """Quita la parte de la dirección que va contra una pared que el jugador ya toca."""
+        if (dx < 0 and self.jugador.left <= 0) or (dx > 0 and self.jugador.right >= self.w):
+            dx = 0
+        if (dy < 0 and self.jugador.top <= 0) or (dy > 0 and self.jugador.bottom >= self.h):
+            dy = 0
+        return dx, dy
+
+    def _hacia_el_centro(self) -> Tuple[int, int]:
+        dx = self.w // 2 - self.jugador.centerx
+        dy = self.h // 2 - self.jugador.centery
+        return (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
 
     # ---- pantallas de menú ----
     def _pantalla_texto(self, titulo: str, lineas: List[str]) -> None:
