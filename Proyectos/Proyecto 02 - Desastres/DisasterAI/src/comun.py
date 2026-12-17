@@ -1,17 +1,7 @@
-"""Valores y funciones que comparten varios scripts del proyecto (no usa TensorFlow).
+"""Valores y funciones que comparten varios scripts del proyecto.
 
-Están en un solo lugar para que todos los scripts usen exactamente lo mismo: las mismas rutas,
-las mismas clases, el mismo tamaño de imagen y el mismo preprocesamiento. Si cambias algo aquí,
-cambia en todo el proyecto.
 
-Secciones:
-  1. Rutas del proyecto
-  2. Tamaño de las imágenes
-  3. Clases de cada modelo
-  4. TTA (test-time augmentation)
-  5. Detección en video (la usan analizar_video.py y tiempo_real.py)
-  6. Funciones de imagen
-  7. Funciones de datos
+
 """
 from __future__ import annotations
 

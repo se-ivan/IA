@@ -26,35 +26,35 @@ from comun import CARPETA_CACHE, CARPETA_MODELOS, CARPETA_TABLAS, CLASES_4, carg
 from comun_modelo import aplicar_mixup, construir_cnn, crear_aumentacion, crear_optimizador, predecir
 
 # =====================================================================================================
-# 1. CONFIGURACIÓN (todos los valores que se pueden ajustar)
+# 1. CONFIGURACIÓN 
 # =====================================================================================================
 # --- Datos ---
-CLASES = CLASES_4                     # terremoto, inundación, tornado, incendio
+CLASES = CLASES_4                     
 NUMERO_CLASES = len(CLASES)
 
 # --- Red neuronal ---
-ALTO_ENTRADA, ANCHO_ENTRADA = 96, 176  # tamaño con el que entra la imagen a la red (16:9 aprox.)
-ANCHO_BASE = 32                       # filtros del primer bloque; se duplican en cada bloque (32-64-128-256)
-DROPOUT = 0.4                         # fracción de neuronas que se apagan al azar antes de la capa final
-REGULARIZACION_L2 = 1e-4              # castigo a pesos grandes en las convoluciones
+ALTO_ENTRADA, ANCHO_ENTRADA = 96, 176  
+ANCHO_BASE = 32                       
+DROPOUT = 0.4                         
+REGULARIZACION_L2 = 1e-4              
 
 # --- Entrenamiento ---
 EPOCAS = 24
-TAMANO_LOTE = 64                      # imágenes por paso de entrenamiento
-TASA_APRENDIZAJE = 2e-3               # tasa máxima, después del calentamiento
-FRACCION_TASA_INICIAL = 0.1           # la tasa empieza en 2e-4 y sube hasta 2e-3...
-EPOCAS_CALENTAMIENTO = 2              # ...durante las 2 primeras épocas; luego baja en coseno hasta 0
-DECAIMIENTO_PESOS = 1e-4              # weight decay de AdamW
-SUAVIZADO_ETIQUETAS = 0.1             # label smoothing: la clase correcta vale 0.925 en vez de 1
-MIXUP_ALFA = 0.2                      # 0 = sin mixup
-EXPONENTE_PESO_VIDEO = 0.5            # peso de cada frame = (1 / frames de su video) ** exponente
+TAMANO_LOTE = 64                      
+TASA_APRENDIZAJE = 2e-3               
+FRACCION_TASA_INICIAL = 0.1           
+EPOCAS_CALENTAMIENTO = 2              
+DECAIMIENTO_PESOS = 1e-4              
+SUAVIZADO_ETIQUETAS = 0.1             
+MIXUP_ALFA = 0.2                      
+EXPONENTE_PESO_VIDEO = 0.5            
 SEMILLA = 42
 
 # --- Evaluación ---
 TAMANO_LOTE_PREDICCION = 256
 
 # --- Salida ---
-ETIQUETA = "mejorada"                 # nombre de los archivos: models/cnn_<etiqueta>.keras
+ETIQUETA = "mejorada"                
 
 
 def leer_opciones():

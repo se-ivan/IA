@@ -1,11 +1,4 @@
-"""Piezas de TensorFlow que comparten los scripts de entrenamiento y evaluación.
-
-Secciones:
-  1. Aumentación de datos (valores fijos para todo el proyecto)
-  2. Arquitectura de la CNN (desde cero, sin pesos preentrenados)
-  3. Mixup
-  4. Optimizador y tasa de aprendizaje
-  5. Predicción con TTA
+"""
 """
 from __future__ import annotations
 
@@ -72,11 +65,7 @@ def bloque_residual(x, filtros: int, regularizacion_l2: float):
 
 def construir_cnn(alto_entrada: int, ancho_entrada: int, numero_clases: int, ancho_base: int,
                   dropout: float, regularizacion_l2: float, nombre: str) -> tf.keras.Model:
-    """CNN propia: entrada -> conv de entrada -> 4 bloques residuales con max pooling -> conv -> GAP -> salida.
 
-    Con entrada 96x176 los mapas quedan: 48x88 -> 24x44 -> 12x22 -> 6x11 -> 3x5.
-    Los filtros se duplican en cada bloque: ancho_base, 2x, 4x y 8x (32, 64, 128, 256 con ancho_base=32).
-    """
     entrada = tf.keras.Input((alto_entrada, ancho_entrada, 3))
     x = capas.Rescaling(1 / 127.5, offset=-1)(entrada)               # píxeles de 0..255 a -1..1
     x = conv_bn(x, ancho_base, regularizacion_l2, kernel=3, paso=2)   # reduce a la mitad
@@ -94,11 +83,6 @@ def construir_cnn(alto_entrada: int, ancho_entrada: int, numero_clases: int, anc
 # 3. MIXUP
 # =====================================================================================================
 def aplicar_mixup(imagenes, etiquetas, alfa: float, pesos=None):
-    """Mezcla cada imagen con otra del mismo lote: x = λ·x1 + (1-λ)·x2, igual con las etiquetas (y los pesos).
-
-    λ sale de una distribución Beta(alfa, alfa). Con alfa = 0.2 casi siempre λ está cerca de 0 o de 1
-    (la imagen es casi una sola), pero a veces mezcla dos. Reduce el sobreajuste a videos concretos.
-    """
     n = tf.shape(imagenes)[0]
     g1 = tf.random.gamma([n], alfa)
     g2 = tf.random.gamma([n], alfa)
@@ -118,11 +102,7 @@ def aplicar_mixup(imagenes, etiquetas, alfa: float, pesos=None):
 # =====================================================================================================
 def crear_optimizador(tasa_maxima: float, pasos_totales: int, pasos_calentamiento: int,
                       fraccion_tasa_inicial: float, decaimiento_pesos: float):
-    """AdamW con tasa de aprendizaje en coseno y calentamiento.
 
-    La tasa empieza en tasa_maxima * fraccion_tasa_inicial, sube en línea recta hasta tasa_maxima durante
-    pasos_calentamiento y luego baja como coseno hasta 0 al final del entrenamiento.
-    """
     tasa = tf.keras.optimizers.schedules.CosineDecay(
         tasa_maxima * fraccion_tasa_inicial, decay_steps=pasos_totales,
         warmup_target=tasa_maxima, warmup_steps=pasos_calentamiento)
