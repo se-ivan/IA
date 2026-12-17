@@ -1,12 +1,12 @@
-# Prácticas de Inteligencia Artificial (basadas en IA.io)
+# Prácticas de Inteligencia Artificial
 
-Colección de **10 actividades prácticas** seleccionadas de temas distintos de los apuntes del curso [Apuntes de Inteligencia Artificial (`ealcaraz85.github.io/IA.io`)](https://ealcaraz85.github.io/IA.io/).
+Colección de **10 actividades prácticas** de distintos temas de Inteligencia Artificial.
 
 Cada práctica es autocontenida, reproducible, incluye su propio `README.md`, script `practica.py` y guarda gráficas (`.png`) y resultados verificados (`resumen.json`) en `salidas/`.
 
 ## Catálogo de las 10 prácticas
 
-| # | Carpeta | Tema distinto en IA.io | Actividades principales |
+| # | Carpeta | Tema | Actividades principales |
 |---|---|---|---|
 | 01 | [Practica 01 - Busqueda A Estrella y Acertijos](Practica%2001%20-%20Busqueda%20A%20Estrella%20y%20Acertijos/) | Búsqueda heurística, espacio de estados y poda | A\* (*Arriero, coyote, cabra y maíz*), *Maridos celosos* (BFS + poda), *Puente y linterna* (17 min) y *Flavio Josefo* ($n=7, n=41$). |
 | 02 | [Practica 02 - Descenso por Gradiente](Practica%2002%20-%20Descenso%20por%20Gradiente/) | Optimización numérica | Parábola y sensibilidad de $\alpha$, regresión lineal (Batch, SGD y Mini-batch vs OLS), regresión logística, superficie MSE y Ejercicios guiados A, B y C. |
