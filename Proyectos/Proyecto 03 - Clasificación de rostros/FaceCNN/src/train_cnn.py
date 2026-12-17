@@ -26,6 +26,7 @@ import tensorflow as tf
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 
 from aumentos import a_gris, aumentar
+from calibrar_umbral import calibrar
 from cnn_model import IMAGE_SIZE, build_face_cnn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -533,6 +534,9 @@ def main() -> None:
         }, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+
+    # Umbral de confianza para la cámara, calibrado con validación (no con test)
+    calibrar(model_path, model_dir / "class_names.json", metadata_path, report_dir / "split_manifest.json")
 
     print("\n=== Reporte de clasificación (Test — videos no vistos) ===")
     print(report_text)

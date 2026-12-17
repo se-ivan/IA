@@ -19,22 +19,22 @@
     96,
     96
   ],
-  "epochs_ran": 55,
-  "test_images": 1673,
-  "test_videos": 23,
-  "test_loss": 0.4684392809867859,
-  "frame_accuracy": 0.9575612671846981,
-  "frame_accuracy_grayscale": 0.9581589958158996,
+  "epochs_ran": 80,
+  "test_images": 1701,
+  "test_videos": 24,
+  "test_loss": 0.43715137243270874,
+  "frame_accuracy": 0.9617871840094062,
+  "frame_accuracy_grayscale": 0.9629629629629629,
   "augmentation": {
     "p_gray": 0.3,
     "mixup_alpha": 0.2,
     "label_smoothing": 0.05
   },
-  "macro_f1": 0.9585528127959311,
+  "macro_f1": 0.9619728691303598,
   "video_level_evaluation": {
     "video_accuracy": 1.0,
-    "correct_videos": 23,
-    "total_videos": 23,
+    "correct_videos": 24,
+    "total_videos": 24,
     "videos": [
       {
         "video_id": "desconocido__bg_group_03",
@@ -42,7 +42,7 @@
         "frames": 30,
         "true_class": "No reconocido",
         "predicted_class": "No reconocido",
-        "mean_confidence": 0.8208,
+        "mean_confidence": 0.797,
         "correct": true
       },
       {
@@ -51,7 +51,7 @@
         "frames": 30,
         "true_class": "No reconocido",
         "predicted_class": "No reconocido",
-        "mean_confidence": 0.7325,
+        "mean_confidence": 0.7887,
         "correct": true
       },
       {
@@ -60,7 +60,7 @@
         "frames": 143,
         "true_class": "No reconocido",
         "predicted_class": "No reconocido",
-        "mean_confidence": 0.7653,
+        "mean_confidence": 0.7692,
         "correct": true
       },
       {
@@ -69,7 +69,7 @@
         "frames": 47,
         "true_class": "No reconocido",
         "predicted_class": "No reconocido",
-        "mean_confidence": 0.6349,
+        "mean_confidence": 0.7499,
         "correct": true
       },
       {
@@ -78,7 +78,7 @@
         "frames": 43,
         "true_class": "No reconocido",
         "predicted_class": "No reconocido",
-        "mean_confidence": 0.4137,
+        "mean_confidence": 0.427,
         "correct": true
       },
       {
@@ -87,7 +87,7 @@
         "frames": 29,
         "true_class": "Erick Autos CAA",
         "predicted_class": "Erick Autos CAA",
-        "mean_confidence": 0.9208,
+        "mean_confidence": 0.9254,
         "correct": true
       },
       {
@@ -96,7 +96,7 @@
         "frames": 75,
         "true_class": "Erick Autos CAA",
         "predicted_class": "Erick Autos CAA",
-        "mean_confidence": 0.9073,
+        "mean_confidence": 0.8973,
         "correct": true
       },
       {
@@ -105,7 +105,7 @@
         "frames": 63,
         "true_class": "Erick Autos CAA",
         "predicted_class": "Erick Autos CAA",
-        "mean_confidence": 0.7908,
+        "mean_confidence": 0.7754,
         "correct": true
       },
       {
@@ -114,25 +114,34 @@
         "frames": 51,
         "true_class": "Erick Autos CAA",
         "predicted_class": "Erick Autos CAA",
-        "mean_confidence": 0.947,
+        "mean_confidence": 0.9237,
         "correct": true
       },
       {
         "video_id": "ivan__v01_seg04",
         "source_video": "ivan/ivan_01.mp4#seg04",
-        "frames": 78,
+        "frames": 241,
         "true_class": "Iván",
         "predicted_class": "Iván",
-        "mean_confidence": 0.8836,
+        "mean_confidence": 0.9633,
         "correct": true
       },
       {
-        "video_id": "ivan__v01_seg07",
-        "source_video": "ivan/ivan_01.mp4#seg07",
-        "frames": 215,
+        "video_id": "ivan__v02_seg02",
+        "source_video": "ivan/ivan_webcam_20261216_064916.mp4#seg02",
+        "frames": 34,
         "true_class": "Iván",
         "predicted_class": "Iván",
-        "mean_confidence": 0.8987,
+        "mean_confidence": 0.9515,
+        "correct": true
+      },
+      {
+        "video_id": "ivan__v02_seg06",
+        "source_video": "ivan/ivan_webcam_20261216_064916.mp4#seg06",
+        "frames": 46,
+        "true_class": "Iván",
+        "predicted_class": "Iván",
+        "mean_confidence": 0.9471,
         "correct": true
       },
       {
@@ -141,7 +150,7 @@
         "frames": 85,
         "true_class": "Majo Blasquezz",
         "predicted_class": "Majo Blasquezz",
-        "mean_confidence": 0.8829,
+        "mean_confidence": 0.8413,
         "correct": true
       },
       {
@@ -150,7 +159,7 @@
         "frames": 85,
         "true_class": "Majo Blasquezz",
         "predicted_class": "Majo Blasquezz",
-        "mean_confidence": 0.9669,
+        "mean_confidence": 0.9713,
         "correct": true
       },
       {
@@ -159,7 +168,7 @@
         "frames": 85,
         "true_class": "Majo Blasquezz",
         "predicted_class": "Majo Blasquezz",
-        "mean_confidence": 0.9597,
+        "mean_confidence": 0.9418,
         "correct": true
       },
       {
@@ -168,7 +177,7 @@
         "frames": 85,
         "true_class": "Majo Blasquezz",
         "predicted_class": "Majo Blasquezz",
-        "mean_confidence": 0.9146,
+        "mean_confidence": 0.9117,
         "correct": true
       },
       {
@@ -177,7 +186,7 @@
         "frames": 85,
         "true_class": "Mi Amigo Dinero",
         "predicted_class": "Mi Amigo Dinero",
-        "mean_confidence": 0.8193,
+        "mean_confidence": 0.8123,
         "correct": true
       },
       {
@@ -186,7 +195,7 @@
         "frames": 85,
         "true_class": "Mi Amigo Dinero",
         "predicted_class": "Mi Amigo Dinero",
-        "mean_confidence": 0.8575,
+        "mean_confidence": 0.8466,
         "correct": true
       },
       {
@@ -195,7 +204,7 @@
         "frames": 85,
         "true_class": "Mi Amigo Dinero",
         "predicted_class": "Mi Amigo Dinero",
-        "mean_confidence": 0.9595,
+        "mean_confidence": 0.9375,
         "correct": true
       },
       {
@@ -204,7 +213,7 @@
         "frames": 84,
         "true_class": "Mi Amigo Dinero",
         "predicted_class": "Mi Amigo Dinero",
-        "mean_confidence": 0.9533,
+        "mean_confidence": 0.9341,
         "correct": true
       },
       {
@@ -213,7 +222,7 @@
         "frames": 41,
         "true_class": "New3SC",
         "predicted_class": "New3SC",
-        "mean_confidence": 0.8399,
+        "mean_confidence": 0.9016,
         "correct": true
       },
       {
@@ -222,7 +231,7 @@
         "frames": 63,
         "true_class": "New3SC",
         "predicted_class": "New3SC",
-        "mean_confidence": 0.826,
+        "mean_confidence": 0.9154,
         "correct": true
       },
       {
@@ -231,7 +240,7 @@
         "frames": 40,
         "true_class": "New3SC",
         "predicted_class": "New3SC",
-        "mean_confidence": 0.8596,
+        "mean_confidence": 0.9146,
         "correct": true
       },
       {
@@ -240,7 +249,7 @@
         "frames": 46,
         "true_class": "New3SC",
         "predicted_class": "New3SC",
-        "mean_confidence": 0.8602,
+        "mean_confidence": 0.9046,
         "correct": true
       }
     ]
@@ -255,95 +264,95 @@
       2
     ],
     [
+      1,
+      335,
       0,
-      337,
-      0,
-      0,
+      1,
       0,
       3
     ],
     [
-      0,
+      2,
       0,
       318,
       0,
       0,
-      21
+      19
     ],
     [
-      1,
+      0,
       0,
       0,
       189,
       0,
+      1
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      321,
       0
     ],
     [
-      0,
-      0,
-      0,
-      0,
-      291,
-      2
-    ],
-    [
-      21,
-      11,
-      7,
-      0,
+      13,
+      6,
+      8,
       3,
-      251
+      6,
+      257
     ]
   ],
   "classification_report": {
     "Erick Autos CAA": {
-      "precision": 0.907563025210084,
+      "precision": 0.9310344827586207,
       "recall": 0.9908256880733946,
-      "f1-score": 0.9473684210526315,
+      "f1-score": 0.96,
       "support": 218.0
     },
     "Majo Blasquezz": {
-      "precision": 0.9683908045977011,
-      "recall": 0.9911764705882353,
-      "f1-score": 0.9796511627906976,
+      "precision": 0.9824046920821115,
+      "recall": 0.9852941176470589,
+      "f1-score": 0.9838472834067548,
       "support": 340.0
     },
     "Mi Amigo Dinero": {
-      "precision": 0.9784615384615385,
+      "precision": 0.9754601226993865,
       "recall": 0.9380530973451328,
-      "f1-score": 0.9578313253012049,
+      "f1-score": 0.956390977443609,
       "support": 339.0
     },
     "New3SC": {
-      "precision": 1.0,
+      "precision": 0.9792746113989638,
       "recall": 0.9947368421052631,
-      "f1-score": 0.9973614775725593,
+      "f1-score": 0.9869451697127938,
       "support": 190.0
     },
     "Iván": {
-      "precision": 0.9897959183673469,
-      "recall": 0.9931740614334471,
-      "f1-score": 0.9914821124361158,
-      "support": 293.0
+      "precision": 0.981651376146789,
+      "recall": 1.0,
+      "f1-score": 0.9907407407407407,
+      "support": 321.0
     },
     "No reconocido": {
-      "precision": 0.899641577060932,
-      "recall": 0.856655290102389,
-      "f1-score": 0.8776223776223776,
+      "precision": 0.9113475177304965,
+      "recall": 0.8771331058020477,
+      "f1-score": 0.8939130434782608,
       "support": 293.0
     },
-    "accuracy": 0.9575612671846981,
+    "accuracy": 0.9617871840094062,
     "macro avg": {
-      "precision": 0.9573088106162672,
-      "recall": 0.960770241607977,
-      "f1-score": 0.9585528127959311,
-      "support": 1673.0
+      "precision": 0.9601954671360614,
+      "recall": 0.9643404751621495,
+      "f1-score": 0.9619728691303598,
+      "support": 1701.0
     },
     "weighted avg": {
-      "precision": 0.9578035031428357,
-      "recall": 0.9575612671846981,
-      "f1-score": 0.957237792433559,
-      "support": 1673.0
+      "precision": 0.9617055759837432,
+      "recall": 0.9617871840094062,
+      "f1-score": 0.96147472044328,
+      "support": 1701.0
     }
   },
   "minimum_confidence_for_inference": 0.6

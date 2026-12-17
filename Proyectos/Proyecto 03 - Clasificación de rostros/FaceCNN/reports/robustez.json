@@ -1,74 +1,74 @@
 {
   "original": {
-    "frame_accuracy": 0.9558,
+    "frame_accuracy": 0.9636,
     "video_accuracy": 1.0,
     "por_clase": {
-      "erick_autos_caa": 0.9908,
+      "erick_autos_caa": 1.0,
       "majo_blasquezz": 0.9912,
       "miamigodinero": 0.9381,
       "new3sc": 0.9947,
-      "ivan": 0.9932,
-      "desconocido": 0.8464
+      "ivan": 1.0,
+      "desconocido": 0.8737
     }
   },
   "blanco_y_negro": {
-    "frame_accuracy": 0.9576,
+    "frame_accuracy": 0.9594,
     "video_accuracy": 1.0,
     "por_clase": {
-      "erick_autos_caa": 0.9908,
+      "erick_autos_caa": 1.0,
       "majo_blasquezz": 0.9912,
       "miamigodinero": 0.9381,
-      "new3sc": 0.9947,
-      "ivan": 0.9932,
-      "desconocido": 0.8567
+      "new3sc": 0.9895,
+      "ivan": 1.0,
+      "desconocido": 0.8532
     }
   },
   "oscuro (gamma 2.2)": {
-    "frame_accuracy": 0.9313,
-    "video_accuracy": 0.9565,
+    "frame_accuracy": 0.9436,
+    "video_accuracy": 1.0,
     "por_clase": {
-      "erick_autos_caa": 0.8028,
-      "majo_blasquezz": 0.9824,
-      "miamigodinero": 0.9381,
+      "erick_autos_caa": 0.844,
+      "majo_blasquezz": 0.9735,
+      "miamigodinero": 0.941,
       "new3sc": 0.9947,
-      "ivan": 0.942,
-      "desconocido": 0.9078
+      "ivan": 1.0,
+      "desconocido": 0.8908
     }
   },
   "sobreexpuesto (gamma 0.45)": {
-    "frame_accuracy": 0.9468,
-    "video_accuracy": 0.9565,
+    "frame_accuracy": 0.9494,
+    "video_accuracy": 1.0,
     "por_clase": {
-      "erick_autos_caa": 0.9771,
-      "majo_blasquezz": 0.9824,
+      "erick_autos_caa": 0.9862,
+      "majo_blasquezz": 0.9765,
       "miamigodinero": 0.9381,
-      "new3sc": 0.9895,
-      "ivan": 0.9932,
-      "desconocido": 0.8191
+      "new3sc": 0.9842,
+      "ivan": 1.0,
+      "desconocido": 0.8259
     }
   },
   "bajo_contraste": {
-    "frame_accuracy": 0.9396,
-    "video_accuracy": 0.9565,
+    "frame_accuracy": 0.9347,
+    "video_accuracy": 1.0,
     "por_clase": {
-      "erick_autos_caa": 0.9817,
-      "majo_blasquezz": 0.9882,
+      "erick_autos_caa": 0.9174,
+      "majo_blasquezz": 0.9765,
       "miamigodinero": 0.9381,
-      "new3sc": 0.9842,
-      "ivan": 0.9898,
-      "desconocido": 0.7747
+      "new3sc": 0.9526,
+      "ivan": 0.9751,
+      "desconocido": 0.8396
     }
   },
   "luz_calida": {
-    "frame_accuracy": 0.9564,
+    "frame_accuracy": 0.9594,
     "video_accuracy": 1.0,
     "por_clase": {
-      "erick_autos_caa": 0.9954,
-      "majo_blasquezz": 0.9912,
+      "erick_autos_caa": 1.0,
+      "majo_blasquezz": 0.9853,
       "miamigodinero": 0.9381,
-      "new3sc": 0.9895,
-      "ivan": 0.9932,
-      "desconocido": 0.8498
+      "new3sc": 0.9947,
+      "ivan": 1.0,
+      "desconocido": 0.8567
     }
   },
   "luz_fria": {
@@ -76,99 +76,99 @@
     "video_accuracy": 1.0,
     "por_clase": {
       "erick_autos_caa": 0.9908,
-      "majo_blasquezz": 0.9882,
+      "majo_blasquezz": 0.9765,
       "miamigodinero": 0.9381,
-      "new3sc": 0.9895,
-      "ivan": 0.9932,
-      "desconocido": 0.8771
-    }
-  },
-  "sombra_lateral": {
-    "frame_accuracy": 0.9576,
-    "video_accuracy": 1.0,
-    "por_clase": {
-      "erick_autos_caa": 0.9862,
-      "majo_blasquezz": 0.9912,
-      "miamigodinero": 0.9381,
-      "new3sc": 0.9895,
-      "ivan": 0.9932,
-      "desconocido": 0.8635
-    }
-  },
-  "desenfoque": {
-    "frame_accuracy": 0.9611,
-    "video_accuracy": 1.0,
-    "por_clase": {
-      "erick_autos_caa": 0.9541,
-      "majo_blasquezz": 0.9794,
-      "miamigodinero": 0.9381,
-      "new3sc": 0.9947,
-      "ivan": 0.9932,
-      "desconocido": 0.9181
-    }
-  },
-  "baja_resolucion (32px)": {
-    "frame_accuracy": 0.9629,
-    "video_accuracy": 1.0,
-    "por_clase": {
-      "erick_autos_caa": 0.9679,
-      "majo_blasquezz": 0.9824,
-      "miamigodinero": 0.9381,
-      "new3sc": 0.9947,
-      "ivan": 0.9932,
-      "desconocido": 0.9147
-    }
-  },
-  "jpeg_calidad_20": {
-    "frame_accuracy": 0.9605,
-    "video_accuracy": 1.0,
-    "por_clase": {
-      "erick_autos_caa": 0.9954,
-      "majo_blasquezz": 0.9882,
-      "miamigodinero": 0.9381,
-      "new3sc": 0.9947,
-      "ivan": 0.9932,
+      "new3sc": 1.0,
+      "ivan": 1.0,
       "desconocido": 0.8737
     }
   },
+  "sombra_lateral": {
+    "frame_accuracy": 0.9618,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 1.0,
+      "majo_blasquezz": 0.9853,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9842,
+      "ivan": 1.0,
+      "desconocido": 0.8771
+    }
+  },
+  "desenfoque": {
+    "frame_accuracy": 0.9606,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9495,
+      "majo_blasquezz": 0.9735,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 1.0,
+      "desconocido": 0.9147
+    }
+  },
+  "baja_resolucion (32px)": {
+    "frame_accuracy": 0.9624,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9725,
+      "majo_blasquezz": 0.9735,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 1.0,
+      "desconocido": 0.9078
+    }
+  },
+  "jpeg_calidad_20": {
+    "frame_accuracy": 0.9647,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 0.9908,
+      "majo_blasquezz": 0.9794,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9947,
+      "ivan": 1.0,
+      "desconocido": 0.901
+    }
+  },
   "ruido": {
-    "frame_accuracy": 0.9594,
+    "frame_accuracy": 0.9541,
+    "video_accuracy": 1.0,
+    "por_clase": {
+      "erick_autos_caa": 1.0,
+      "majo_blasquezz": 0.9882,
+      "miamigodinero": 0.9381,
+      "new3sc": 0.9895,
+      "ivan": 1.0,
+      "desconocido": 0.8259
+    }
+  },
+  "encuadre_desplazado": {
+    "frame_accuracy": 0.9677,
     "video_accuracy": 1.0,
     "por_clase": {
       "erick_autos_caa": 0.9954,
       "majo_blasquezz": 0.9882,
       "miamigodinero": 0.9381,
-      "new3sc": 0.9895,
-      "ivan": 0.9932,
-      "desconocido": 0.8703
-    }
-  },
-  "encuadre_desplazado": {
-    "frame_accuracy": 0.9576,
-    "video_accuracy": 1.0,
-    "por_clase": {
-      "erick_autos_caa": 1.0,
-      "majo_blasquezz": 0.9824,
-      "miamigodinero": 0.9381,
       "new3sc": 1.0,
-      "ivan": 0.9932,
-      "desconocido": 0.8567
+      "ivan": 1.0,
+      "desconocido": 0.901
     }
   },
   "byn + oscuro": {
-    "frame_accuracy": 0.9378,
+    "frame_accuracy": 0.9418,
     "video_accuracy": 1.0,
     "por_clase": {
-      "erick_autos_caa": 0.8486,
-      "majo_blasquezz": 0.9794,
-      "miamigodinero": 0.9381,
+      "erick_autos_caa": 0.8165,
+      "majo_blasquezz": 0.9706,
+      "miamigodinero": 0.944,
       "new3sc": 0.9947,
-      "ivan": 0.9454,
-      "desconocido": 0.9113
+      "ivan": 1.0,
+      "desconocido": 0.901
     }
   },
   "_resumen": {
-    "promedio_frame": 0.9532,
-    "peor_frame": 0.9313
+    "promedio_frame": 0.9559,
+    "peor_frame": 0.9347
   }
 }

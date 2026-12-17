@@ -32,7 +32,6 @@ def build_face_cnn(
     filters: tuple[int, ...] = (32, 64, 128, 256),
     dense_units: int = 128,
 ) -> tf.keras.Model:
-    """Construye una CNN propia desde cero en TensorFlow/Keras."""
     reg = tf.keras.regularizers.l2(l2_weight)
     inputs = tf.keras.Input(shape=(*image_size, 3), name="rostro_rgb")
 

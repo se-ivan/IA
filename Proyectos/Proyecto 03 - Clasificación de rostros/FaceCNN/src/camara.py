@@ -32,7 +32,8 @@ from extract_faces import load_haar_detector, square_crop
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Umbrales (perfil "Normal" del proyecto)
+# Umbrales. La confianza mínima se lee de models/class_names.json (calibrada al entrenar);
+# este valor solo se usa si el archivo no la trae.
 CONFIANZA_MIN = 0.72      # probabilidad mínima de la CNN para confirmar
 MARGEN_MIN = 0.22         # diferencia mínima entre la 1a y 2a clase
 VOTOS_CONFIRMAR = 6       # detecciones consistentes en ~0.9 s para confirmar
@@ -199,19 +200,15 @@ def dibujar(frame, resultados, persona, conf, diagnostico=False):
 def main() -> None:
     global CONFIANZA_MIN
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--camara", type=int, default=0, help="Índice de la cámara web")
-    ap.add_argument("--video", type=Path, default=None, help="Usar un video en lugar de la cámara")
-    ap.add_argument("--espejo", action="store_true", help="Voltear la imagen como espejo")
-    ap.add_argument("--sin-ventana", action="store_true", help="No abrir ventana (pruebas)")
-    ap.add_argument("--confianza", type=float, default=None, help=f"Confianza mínima (por defecto {CONFIANZA_MIN})")
-    ap.add_argument("--diagnostico", action="store_true", help="Muestra clase, confianza, similitudes y qué filtro rechaza")
-    ap.add_argument("--modelo", type=Path, default=ROOT / "models" / "face_classifier.keras")
-    ap.add_argument("--etiquetas", type=Path, default=ROOT / "models" / "class_names.json")
+
     args = ap.parse_args()
 
+    modelo, cfg = cargar_modelo(args.modelo, args.etiquetas)
     if args.confianza is not None:
         CONFIANZA_MIN = args.confianza
-    modelo, cfg = cargar_modelo(args.modelo, args.etiquetas)
+    elif "minimum_margin" in cfg:  # umbral calibrado por calibrar_umbral.py
+        CONFIANZA_MIN = float(cfg["minimum_confidence"])
+    print(f"Confianza mínima: {CONFIANZA_MIN:.2f}")
     detector = load_haar_detector()
     if args.video is not None:
         cap = cv2.VideoCapture(str(args.video))

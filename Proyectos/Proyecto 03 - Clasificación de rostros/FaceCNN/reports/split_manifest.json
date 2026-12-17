@@ -42,7 +42,9 @@
       "ivan__v01_seg03",
       "ivan__v01_seg05",
       "ivan__v01_seg06",
-      "ivan__v01_seg08",
+      "ivan__v02_seg01",
+      "ivan__v02_seg03",
+      "ivan__v02_seg05",
       "majo_blasquezz__08c2616567",
       "majo_blasquezz__16a93386c2",
       "majo_blasquezz__3704e67825",
@@ -91,6 +93,7 @@
       "erick_autos_caa__9a5607aba0",
       "erick_autos_caa__c3d57e9f3c",
       "ivan__v01_seg02",
+      "ivan__v02_seg04",
       "majo_blasquezz__29901736a3",
       "majo_blasquezz__55a3b6e446",
       "majo_blasquezz__bf5575e877",
@@ -112,7 +115,8 @@
       "erick_autos_caa__d3ce7eb558",
       "erick_autos_caa__fa76eed241",
       "ivan__v01_seg04",
-      "ivan__v01_seg07",
+      "ivan__v02_seg02",
+      "ivan__v02_seg06",
       "majo_blasquezz__2c7b56c728",
       "majo_blasquezz__4180be5b43",
       "majo_blasquezz__6e65478eaf",
@@ -129,38 +133,38 @@
   },
   "counts": {
     "train": {
-      "images": 4492,
-      "videos": 74,
+      "images": 4675,
+      "videos": 76,
       "classes": {
         "erick_autos_caa": 447,
         "majo_blasquezz": 582,
         "miamigodinero": 1051,
         "new3sc": 402,
-        "ivan": 838,
+        "ivan": 1021,
         "desconocido": 1172
       }
     },
     "val": {
-      "images": 1210,
-      "videos": 17,
+      "images": 1274,
+      "videos": 18,
       "classes": {
         "erick_autos_caa": 200,
         "majo_blasquezz": 222,
         "miamigodinero": 244,
         "new3sc": 168,
-        "ivan": 103,
+        "ivan": 167,
         "desconocido": 273
       }
     },
     "test": {
-      "images": 1673,
-      "videos": 23,
+      "images": 1701,
+      "videos": 24,
       "classes": {
         "erick_autos_caa": 218,
         "majo_blasquezz": 340,
         "miamigodinero": 339,
         "new3sc": 190,
-        "ivan": 293,
+        "ivan": 321,
         "desconocido": 293
       }
     }
