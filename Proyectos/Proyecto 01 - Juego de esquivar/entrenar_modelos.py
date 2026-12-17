@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Entrena el MLP y el árbol de decisión con tus partidas guardadas.
+
+Los hiperparámetros (capas, tasa de aprendizaje, profundidad, etc.) están en
+configuracion.py.
+"""
+
 from __future__ import annotations
 
 import argparse
@@ -15,61 +21,105 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.metrics import (
-    accuracy_score,
-    balanced_accuracy_score,
-    classification_report,
-    f1_score,
-)
+from sklearn.metrics import accuracy_score, balanced_accuracy_score, classification_report, f1_score
 from sklearn.model_selection import GroupKFold
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-from caracteristicas import (
-    ACCION_A_DIRS,
+from caracteristicas import NOMBRES_CARACTERISTICAS, calcular_caracteristicas
+from configuracion import (
     ACCIONES,
-    COLUMNAS_CRUDAS,
-    DIRS_A_ACCION,
-    NOMBRES_CARACTERISTICAS,
-    ModeloFactorizado,
-    calcular_caracteristicas,
+    AJUSTE_ARBOL_MUESTRAS_HOJA,
+    AJUSTE_MARGEN_MINIMO,
+    AJUSTE_MLP_PENALIZACION,
+    AJUSTE_PLIEGUES,
+    ARBOL_CRITERIO,
+    ARBOL_MUESTRAS_MINIMAS_HOJA,
+    ARBOL_PROFUNDIDAD_MAXIMA,
+    AVISO_FRACCION_EN_PARED,
+    AVISO_FRACCION_MINIMA_ACCION,
+    AVISO_FRACCION_UNA_PARTIDA,
+    AVISO_PARTIDAS_MINIMAS,
+    CARPETA_DATOS,
+    CARPETA_MODELOS,
+    COLUMNAS_ESTADO,
+    FOTOGRAMAS_POR_BLOQUE,
+    MARGEN_PARED,
+    MAXIMA_FRACCION_UNA_PARTIDA,
+    MLP_ACTIVACION,
+    MLP_CAPAS_OCULTAS,
+    MLP_EPOCAS_MAXIMAS,
+    MLP_EPOCAS_SIN_MEJORA,
+    MLP_FRACCION_VALIDACION,
+    MLP_OPTIMIZADOR,
+    MLP_PARADA_TEMPRANA,
+    MLP_PENALIZACION_PESOS,
+    MLP_TAMANO_LOTE,
+    MLP_TASA_APRENDIZAJE,
+    NUCLEOS_VALIDACION,
+    PLIEGUES_VALIDACION,
+    POCOS_DATOS,
+    POCOS_DATOS_ARBOL_MUESTRAS_HOJA,
+    POCOS_DATOS_MLP_PENALIZACION,
+    SEMILLA,
+    VERSION_FORMATO_MODELO,
 )
 
 PROJECT_DIR = Path(__file__).resolve().parent
-VERSION_MODELO = 2
 MODELOS_DISPONIBLES = ("mlp", "arbol_decision")
-COLUMNAS_REQUERIDAS = [*COLUMNAS_CRUDAS, "accion", "episodio"]
-# Avisos de sklearn cuando una acción rara no aparece en un pliegue de prueba.
+COLUMNAS_REQUERIDAS = [*COLUMNAS_ESTADO, "accion", "episodio"]
+
+# Valores que se prueban en el ajuste automático, por modelo.
+AJUSTES = {
+    "mlp": [{"mlpclassifier__alpha": a} for a in AJUSTE_MLP_PENALIZACION],
+    "arbol_decision": [{"min_samples_leaf": h} for h in AJUSTE_ARBOL_MUESTRAS_HOJA],
+}
+AJUSTE_POCOS_DATOS = {
+    "mlp": {"mlpclassifier__alpha": POCOS_DATOS_MLP_PENALIZACION},
+    "arbol_decision": {"min_samples_leaf": POCOS_DATOS_ARBOL_MUESTRAS_HOJA},
+}
+
+# Avisos de sklearn que no indican ningún problema.
 warnings.filterwarnings("ignore", message=".*y_pred contains classes not in y_true.*")
+warnings.filterwarnings("ignore", message=".*batch_size.*")
 
 
-# --------------------------------------------------------------------------
-# Archivos de datos
-# --------------------------------------------------------------------------
+# ==========================================================================
+# 1. Archivos de datos
+# ==========================================================================
 def todos_los_csvs(project_dir: Path = PROJECT_DIR) -> list[Path]:
-    """Todos los archivos de partidas guardados, en una sola lista."""
-    encontrados: list[Path] = []
-    for carpeta in ("datos", "datos_experto"):
-        encontrados += sorted((project_dir / carpeta).glob("*.csv"))
-    viejo = project_dir / "datos_esquivar.csv"
-    if viejo.is_file():
-        encontrados.append(viejo)
-    return encontrados
+    """Todos los archivos de partidas guardados."""
+    return sorted((project_dir / CARPETA_DATOS).glob("*.csv"))
+
+
+def ultimo_csv(project_dir: Path = PROJECT_DIR) -> list[Path]:
+    """El archivo de la partida más reciente (por la fecha de su nombre)."""
+    csvs = todos_los_csvs(project_dir)
+    if not csvs:
+        return []
+
+    def fecha(ruta: Path) -> str:
+        partes = ruta.stem.split("_")  # partida_AAAAMMDD_HHMMSS
+        if len(partes) >= 3 and partes[1].isdigit() and partes[2].isdigit():
+            return partes[1] + partes[2]
+        return time.strftime("%Y%m%d%H%M%S", time.localtime(ruta.stat().st_mtime))
+
+    return [max(csvs, key=lambda ruta: (fecha(ruta), ruta.name))]
 
 
 def buscar_csvs(rutas: Iterable[str]) -> list[Path]:
     encontrados: list[Path] = []
-    for r in rutas:
-        p = Path(r).expanduser()
-        encontrados.extend(sorted(p.glob("*.csv")) if p.is_dir() else [p])
+    for texto in rutas:
+        ruta = Path(texto).expanduser()
+        encontrados.extend(sorted(ruta.glob("*.csv")) if ruta.is_dir() else [ruta])
     return encontrados
 
 
-def _filas(ruta: Path) -> int:
-    with ruta.open("rb") as f:
-        return max(0, sum(1 for _ in f) - 1)
+def _contar_filas(ruta: Path) -> int:
+    with ruta.open("rb") as archivo:
+        return max(0, sum(1 for _ in archivo) - 1)
 
 
 def _interpretar_eleccion(texto: str, csvs: list[Path]) -> list[Path]:
@@ -79,8 +129,8 @@ def _interpretar_eleccion(texto: str, csvs: list[Path]) -> list[Path]:
     elegidos: list[int] = []
     for parte in texto.replace(",", " ").split():
         if "-" in parte:
-            a, b = parte.split("-", 1)
-            elegidos.extend(range(int(a), int(b) + 1))
+            desde, hasta = parte.split("-", 1)
+            elegidos.extend(range(int(desde), int(hasta) + 1))
         else:
             elegidos.append(int(parte))
     if not elegidos or any(i < 1 or i > len(csvs) for i in elegidos):
@@ -94,8 +144,8 @@ def elegir_csvs(project_dir: Path = PROJECT_DIR) -> list[Path]:
     if not csvs:
         return []
     print("Archivos de datos:\n")
-    for i, c in enumerate(csvs, start=1):
-        print(f"  {i:>3}. {c.name:<34} {_filas(c):>8} filas")
+    for numero, ruta in enumerate(csvs, start=1):
+        print(f"  {numero:>3}. {ruta.name:<34} {_contar_filas(ruta):>8} filas")
     print("\nEscribe números (ej.: 1 3 5-8) o presiona Enter para usar todos.")
     while True:
         try:
@@ -108,9 +158,9 @@ def elegir_csvs(project_dir: Path = PROJECT_DIR) -> list[Path]:
             print(f"No entendí '{texto}'. Usa números del 1 al {len(csvs)} o Enter.")
 
 
-# --------------------------------------------------------------------------
-# Carga y preparación
-# --------------------------------------------------------------------------
+# ==========================================================================
+# 2. Carga y preparación de los datos
+# ==========================================================================
 def cargar_un_csv(ruta: Path) -> pd.DataFrame:
     df = pd.read_csv(ruta)
     faltan = [c for c in COLUMNAS_REQUERIDAS if c not in df.columns]
@@ -119,61 +169,28 @@ def cargar_un_csv(ruta: Path) -> pd.DataFrame:
     df = df.dropna(subset=COLUMNAS_REQUERIDAS)
 
     # Los CSV viejos no guardaban el tamaño de la ventana. El centro del jugador
-    # va de medio sprite a (ancho - medio sprite), así que min + max
-    # reconstruye el ancho y el alto de la ventana.
+    # va de medio sprite a (ancho - medio sprite), así que min + max = ancho.
     if "ancho" not in df.columns:
         df["ancho"] = df["player_x"].min() + df["player_x"].max()
     if "alto" not in df.columns:
         df["alto"] = df["player_y"].min() + df["player_y"].max()
     if "frame" not in df.columns:
         df["frame"] = df.groupby("episodio").cumcount()
-    if "termino_en_choque" not in df.columns:
-        ultimo = df["episodio"].max()
-        df["termino_en_choque"] = (df["episodio"] != ultimo).astype(int)
 
     df["archivo"] = ruta.name
     return df
 
 
-def limpiar(df: pd.DataFrame, inicio: int, antes_choque: int, retraso: int) -> pd.DataFrame:
-    """Recortes opcionales por partida. Con todo en 0 se usan todos los fotogramas."""
-    partes = []
-    for _, g in df.groupby(["archivo", "episodio"], sort=False):
-        g = g.sort_values("frame").copy()
-        if retraso > 0:
-            # Reaccionas unos fotogramas después de ver el peligro: emparejamos
-            # el estado de hace `retraso` fotogramas con la acción de ahora.
-            g["accion"] = g["accion"].shift(-retraso)
-            g = g.iloc[:-retraso] if len(g) > retraso else g.iloc[0:0]
-        n = len(g)
-        choque = bool(g["termino_en_choque"].iloc[0]) if n else False
-        fin = n - antes_choque if choque else n
-        partes.append(g.iloc[inicio:max(inicio, fin)])
-    limpio = pd.concat(partes, ignore_index=True)
-    limpio["accion"] = limpio["accion"].astype(int)
-    return limpio
-
-
-def espejo(df: pd.DataFrame, horizontal: bool, vertical: bool) -> pd.DataFrame:
-    """Refleja las partidas como en un espejo (el juego es simétrico)."""
-    e = df.copy()
-    dirs = np.array([ACCION_A_DIRS[int(a)] for a in e["accion"]])
-    if horizontal:
-        for c in ("ball1_dx", "ball1_vx", "ball2_dx", "ball2_vx", "chase_dx"):
-            e[c] = -e[c]
-        e["player_x"] = e["ancho"] - e["player_x"]
-        dirs[:, 0] = -dirs[:, 0]
-    if vertical:
-        for c in ("ball1_dy", "ball1_vy", "ball2_dy", "ball2_vy", "chase_dy"):
-            e[c] = -e[c]
-        e["player_y"] = e["alto"] - e["player_y"]
-        dirs[:, 1] = -dirs[:, 1]
-    e["accion"] = [DIRS_A_ACCION[(int(a), int(b))] for a, b in dirs]
-    return e
+def ordenar_por_partida(df: pd.DataFrame) -> pd.DataFrame:
+    """Deja cada partida junta y en orden de fotograma."""
+    partidas = [partida.sort_values("frame") for _, partida in df.groupby(["archivo", "episodio"], sort=False)]
+    ordenado = pd.concat(partidas, ignore_index=True)
+    ordenado["accion"] = ordenado["accion"].astype(int)
+    return ordenado
 
 
 def grupos_por_bloque(df: pd.DataFrame, largo_bloque: int) -> np.ndarray:
-    """Corta cada partida en bloques (~10 s) para la validación cruzada."""
+    """Corta cada partida en bloques de tiempo para la validación cruzada."""
     clave = (
         df["archivo"].astype(str)
         + "|"
@@ -184,137 +201,167 @@ def grupos_por_bloque(df: pd.DataFrame, largo_bloque: int) -> np.ndarray:
     return pd.factorize(clave)[0]
 
 
+def grupos_para_ajuste(df: pd.DataFrame, grupos_bloque: np.ndarray) -> np.ndarray:
+    """Grupos por partida; si son pocas o una domina, se usan los bloques de tiempo."""
+    grupos_partida = pd.factorize(df["archivo"].astype(str) + "|" + df["episodio"].astype(str))[0]
+    tamanos = np.bincount(grupos_partida)
+    if len(tamanos) < 3 or tamanos.max() > MAXIMA_FRACCION_UNA_PARTIDA * len(grupos_partida):
+        return grupos_bloque
+    return grupos_partida
+
+
 def diagnostico(df: pd.DataFrame, conteo: Counter, partidas: pd.Series) -> list[str]:
     """Avisos sobre la calidad de los datos."""
     avisos = []
     total = sum(conteo.values())
-    if len(partidas) < 15:
+    if len(partidas) < AVISO_PARTIDAS_MINIMAS:
         avisos.append(f"Solo {len(partidas)} partidas: intenta llegar a 20 o más.")
-    if partidas.max() / total > 0.4:
+    if partidas.max() / total > AVISO_FRACCION_UNA_PARTIDA:
         avisos.append("Una sola partida domina los datos: juega más partidas y más variadas.")
-    for a, nombre in ACCIONES.items():
-        if conteo.get(a, 0) / total < 0.03:
-            avisos.append(f"Pocos ejemplos de '{nombre}' ({conteo.get(a, 0)}).")
-    jx = df["player_x"] / df["ancho"]
-    jy = df["player_y"] / df["alto"]
-    borde = ((jx < 0.08) | (jx > 0.92) | (jy < 0.08) | (jy > 0.92)).mean()
-    if borde > 0.4:
-        avisos.append(f"El {borde:.0%} del tiempo estás pegado a una pared.")
+    for accion, nombre in ACCIONES.items():
+        if conteo.get(accion, 0) / total < AVISO_FRACCION_MINIMA_ACCION:
+            avisos.append(f"Pocos ejemplos de '{nombre}' ({conteo.get(accion, 0)}).")
+    jugador_x = df["player_x"] / df["ancho"]
+    jugador_y = df["player_y"] / df["alto"]
+    en_pared = (
+        (jugador_x < MARGEN_PARED) | (jugador_x > 1 - MARGEN_PARED)
+        | (jugador_y < MARGEN_PARED) | (jugador_y > 1 - MARGEN_PARED)
+    ).mean()
+    if en_pared > AVISO_FRACCION_EN_PARED:
+        avisos.append(f"El {en_pared:.0%} del tiempo estás pegado a una pared.")
     return avisos
 
 
-# --------------------------------------------------------------------------
-# Modelos
-# --------------------------------------------------------------------------
-def crear_modelos(factorizado: bool = False, balancear: bool = False) -> dict[str, Any]:
-    # Balancear clases sube el F1 macro, pero el modelo deja de imitarte: lo
-    # obliga a usar acciones raras "por cuota". Por eso está apagado.
+# ==========================================================================
+# 3. Modelos
+# ==========================================================================
+def crear_modelos() -> dict[str, Any]:
     mlp = make_pipeline(
-        StandardScaler(),
+        StandardScaler(),  # pone cada característica en media 0 y desviación 1
         MLPClassifier(
-            hidden_layer_sizes=(128, 64),
-            activation="relu",
-            # Regularización fuerte: sin ella, con pocos datos el MLP "inventa"
-            # movimientos en estados que nunca vio (falla la prueba de quedarse
-            # quieto). sklearn la divide entre el número de fotogramas, así que
-            # con muchos datos casi no estorba.
-            alpha=5.0,
-            early_stopping=True,
-            validation_fraction=0.15,
-            n_iter_no_change=15,
-            max_iter=400,
-            batch_size=512,
-            random_state=42,
+            hidden_layer_sizes=MLP_CAPAS_OCULTAS,
+            activation=MLP_ACTIVACION,
+            solver=MLP_OPTIMIZADOR,
+            learning_rate_init=MLP_TASA_APRENDIZAJE,
+            alpha=MLP_PENALIZACION_PESOS,
+            batch_size=MLP_TAMANO_LOTE,
+            max_iter=MLP_EPOCAS_MAXIMAS,
+            early_stopping=MLP_PARADA_TEMPRANA,
+            validation_fraction=MLP_FRACCION_VALIDACION,
+            n_iter_no_change=MLP_EPOCAS_SIN_MEJORA,
+            random_state=SEMILLA,
         ),
     )
     arbol = DecisionTreeClassifier(
-        max_depth=14,
-        min_samples_leaf=10,
-        class_weight="balanced" if balancear else None,
-        random_state=42,
+        criterion=ARBOL_CRITERIO,
+        max_depth=ARBOL_PROFUNDIDAD_MAXIMA,
+        min_samples_leaf=ARBOL_MUESTRAS_MINIMAS_HOJA,
+        random_state=SEMILLA,
     )
-    modelos = {"mlp": mlp, "arbol_decision": arbol}
-    if factorizado:
-        modelos = {k: ModeloFactorizado(v) for k, v in modelos.items()}
-    return modelos
+    return {"mlp": mlp, "arbol_decision": arbol}
 
 
-def metricas(y_true, y_pred) -> dict[str, float]:
+def elegir_ajuste(nombre, modelo, X, y, grupos, log):
+    """Prueba los valores de AJUSTES y se queda con el que mejor predice partidas no vistas."""
+    if len(X) < POCOS_DATOS:
+        log(f"  Pocos datos ({len(X)} fotogramas): ajuste fijo, sin comparar.")
+        return clone(modelo).set_params(**AJUSTE_POCOS_DATOS[nombre])
+    n_pliegues = min(AJUSTE_PLIEGUES, len(np.unique(grupos)))
+    if n_pliegues < 2:
+        return modelo
+
+    mejor_modelo, mejor_acierto = None, -1.0
+    for ajuste in AJUSTES[nombre]:
+        candidato = clone(modelo).set_params(**ajuste)
+        aciertos = [
+            accuracy_score(y[prueba], clone(candidato).fit(X[entreno], y[entreno]).predict(X[prueba]))
+            for entreno, prueba in GroupKFold(n_splits=n_pliegues).split(X, y, grupos)
+        ]
+        acierto = float(np.mean(aciertos))
+        texto = ", ".join(f"{param.split('__')[-1]}={valor}" for param, valor in ajuste.items())
+        log(f"  {nombre} {texto}: acierto {acierto:.3f}")
+        if acierto > mejor_acierto + AJUSTE_MARGEN_MINIMO:
+            mejor_modelo, mejor_acierto = candidato, acierto
+    return mejor_modelo
+
+
+# ==========================================================================
+# 4. Validación cruzada
+# ==========================================================================
+def metricas(y_real, y_predicho) -> dict[str, float]:
     return {
-        "accuracy": float(accuracy_score(y_true, y_pred)),
-        "balanced_accuracy": float(balanced_accuracy_score(y_true, y_pred)),
+        "accuracy": float(accuracy_score(y_real, y_predicho)),
+        "balanced_accuracy": float(balanced_accuracy_score(y_real, y_predicho)),
         "f1_macro": float(
-            f1_score(y_true, y_pred, labels=list(ACCIONES), average="macro", zero_division=0)
+            f1_score(y_real, y_predicho, labels=list(ACCIONES), average="macro", zero_division=0)
         ),
     }
 
 
-def _entrenar_pliegue(modelo, X_train, y_train, X_test, test):
-    m = clone(modelo).fit(X_train, y_train)
-    return test, m.predict(X_test)
+def _entrenar_pliegue(modelo, X_entreno, y_entreno, X_prueba, indices_prueba):
+    entrenado = clone(modelo).fit(X_entreno, y_entreno)
+    return indices_prueba, entrenado.predict(X_prueba)
 
 
-def validacion_cruzada(modelo, X, y, grupos, k, n_jobs, X_aug=None, y_aug=None, grupos_aug=None):
-    k = min(k, len(np.unique(grupos)))
-    pred = np.empty_like(y)
-
-    def pliegues():
-        for train, test in GroupKFold(n_splits=k).split(X, y, grupos):
-            X_train, y_train = X[train], y[train]
-            if X_aug is not None:
-                # Los espejos de una partida solo entran si esa partida está en
-                # entrenamiento; si no, el modelo vería la prueba "reflejada".
-                usar = np.isin(grupos_aug, grupos[train])
-                X_train = np.vstack([X_train, X_aug[usar]])
-                y_train = np.concatenate([y_train, y_aug[usar]])
-            yield X_train, y_train, X[test], test
-
-    salidas = joblib.Parallel(n_jobs=n_jobs)(
-        joblib.delayed(_entrenar_pliegue)(modelo, *d) for d in pliegues()
+def validacion_cruzada(modelo, X, y, grupos, n_pliegues, n_nucleos):
+    n_pliegues = min(n_pliegues, len(np.unique(grupos)))
+    predicciones = np.empty_like(y)
+    salidas = joblib.Parallel(n_jobs=n_nucleos)(
+        joblib.delayed(_entrenar_pliegue)(modelo, X[entreno], y[entreno], X[prueba], prueba)
+        for entreno, prueba in GroupKFold(n_splits=n_pliegues).split(X, y, grupos)
     )
     por_pliegue = []
-    for test, p in salidas:
-        pred[test] = p
-        por_pliegue.append(metricas(y[test], p))
+    for indices_prueba, predicho in salidas:
+        predicciones[indices_prueba] = predicho
+        por_pliegue.append(metricas(y[indices_prueba], predicho))
     resumen = {
-        n: {
-            "media": float(np.mean([p[n] for p in por_pliegue])),
-            "desv": float(np.std([p[n] for p in por_pliegue])),
+        nombre: {
+            "media": float(np.mean([p[nombre] for p in por_pliegue])),
+            "desv": float(np.std([p[nombre] for p in por_pliegue])),
         }
-        for n in por_pliegue[0]
+        for nombre in por_pliegue[0]
     }
-    return {"resumen": resumen, "predicciones": pred, "pliegues": k}
+    return {"resumen": resumen, "predicciones": predicciones, "pliegues": n_pliegues}
 
 
-def nombre_de_version(base: Path, pedido: str | None) -> str:
+# ==========================================================================
+# 5. Guardado de versiones
+# ==========================================================================
+def nombre_de_version(carpeta: Path, pedido: str | None) -> str:
     """Nombre de la carpeta de la versión; nunca reutiliza una que ya existe."""
     nombre = pedido or time.strftime("%Y%m%d_%H%M%S")
     nombre = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in nombre)
-    final, n = nombre, 2
-    while (base / final).exists():
-        final, n = f"{nombre}_{n}", n + 1
+    final, numero = nombre, 2
+    while (carpeta / final).exists():
+        final, numero = f"{nombre}_{numero}", numero + 1
     return final
 
 
-# --------------------------------------------------------------------------
-# Entrenamiento (lo usan la terminal, el juego y las pruebas)
-# --------------------------------------------------------------------------
+def guardar_modelo(modelo, nombre: str, nombre_version: str, version_dir: Path, salida: Path, archivos: list[str]) -> None:
+    ruta = version_dir / f"{nombre}.joblib"
+    paquete = {
+        "version": VERSION_FORMATO_MODELO,
+        "modelo": modelo,
+        "caracteristicas": NOMBRES_CARACTERISTICAS,
+        "acciones": ACCIONES,
+        "nombre_version": nombre_version,
+        "archivos": archivos,
+    }
+    joblib.dump(paquete, ruta)
+    # Copia como "actual" (la que carga el juego con 1/2).
+    shutil.copyfile(ruta, salida / f"{nombre}.joblib")
+
+
+# ==========================================================================
+# 6. Entrenamiento
+# ==========================================================================
 def entrenar(
     csvs: list[Path],
     *,
-    salida: Path = PROJECT_DIR / "modelos",
+    salida: Path = PROJECT_DIR / CARPETA_MODELOS,
     version: str | None = None,
     modelos: Iterable[str] = MODELOS_DISPONIBLES,
     validar: bool = True,
-    descartar_inicio: int = 0,
-    descartar_antes_choque: int = 0,
-    retraso: int = 0,
-    espejos: bool = False,
-    factorizar: bool = False,
-    balancear: bool = False,
-    pliegues: int = 5,
-    bloque: int = 450,
-    nucleos: int = -1,
     log: Callable[[str], None] = print,
 ) -> dict[str, Any]:
     """Entrena, guarda una versión nueva y la deja como la actual.
@@ -322,101 +369,77 @@ def entrenar(
     Devuelve un resumen con el nombre de la versión y las métricas.
     Lanza ValueError si los datos no alcanzan para entrenar.
     """
+    # --- Datos ---
     if not csvs:
         raise ValueError("No hay archivos de datos. Juega, vuelve al menú y presiona C.")
-    df = pd.concat([cargar_un_csv(p) for p in csvs], ignore_index=True)
-    crudo = len(df)
-    df = limpiar(df, descartar_inicio, descartar_antes_choque, retraso)
-    if df.empty or df["accion"].nunique() < 2:
+    df = ordenar_por_partida(pd.concat([cargar_un_csv(ruta) for ruta in csvs], ignore_index=True))
+    if df["accion"].nunique() < 2:
         raise ValueError(
-            "Los datos solo tienen una acción (o ninguna). Un clasificador necesita "
+            "Los datos solo tienen una acción. Un clasificador necesita "
             "al menos dos acciones distintas para aprender algo."
         )
 
+    # X: una fila por fotograma con las 40 características. y: la acción que tomaste.
     X = calcular_caracteristicas(df, df["ancho"].to_numpy(), df["alto"].to_numpy())
     y = df["accion"].to_numpy()
-    grupos = grupos_por_bloque(df, bloque)
-    X_aug = y_aug = grupos_aug = None
-    if espejos:
-        copias = [espejo(df, h, v) for h, v in ((True, False), (False, True), (True, True))]
-        X_aug = np.vstack(
-            [calcular_caracteristicas(c, c["ancho"].to_numpy(), c["alto"].to_numpy()) for c in copias]
-        )
-        y_aug = np.concatenate([c["accion"].to_numpy() for c in copias])
-        grupos_aug = np.tile(grupos, 3)
+    grupos = grupos_por_bloque(df, FOTOGRAMAS_POR_BLOQUE)
     if validar and len(np.unique(grupos)) < 2:
         log("(Pocos datos para validación cruzada: se entrena sin validar.)")
         validar = False
 
     conteo = Counter(y.tolist())
     partidas = df.groupby(["archivo", "episodio"]).size()
-    log(f"Archivos: {', '.join(p.name for p in csvs)}")
-    log(f"Fotogramas: {crudo} (usados: {len(df)})   Partidas: {len(partidas)}")
+    log(f"Archivos: {', '.join(ruta.name for ruta in csvs)}")
+    log(f"Fotogramas: {len(df)}   Partidas: {len(partidas)}")
     log("Acciones: " + ", ".join(f"{ACCIONES[a]} {c / len(y):.0%}" for a, c in sorted(conteo.items())))
     for aviso in diagnostico(df, conteo, partidas):
         log("  ! " + aviso)
 
+    # --- Carpeta de la versión ---
     salida = Path(salida)
     versiones_dir = salida / "versiones"
-    previos = list(salida.glob("*.joblib")) if salida.is_dir() else []
-    if previos and not versiones_dir.exists():
-        anteriores = versiones_dir / "anteriores"
-        anteriores.mkdir(parents=True)
-        for p in previos:
-            shutil.copy2(p, anteriores / p.name)
-        log("Tus modelos anteriores se guardaron como la versión 'anteriores'.")
     nombre_version = nombre_de_version(versiones_dir, version)
     version_dir = versiones_dir / nombre_version
     version_dir.mkdir(parents=True)
-
     resultados: dict[str, Any] = {
         "version_nombre": nombre_version,
         "fecha": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "archivos": [p.name for p in csvs],
-        "fotogramas": crudo,
-        "fotogramas_usados": len(df),
+        "archivos": [ruta.name for ruta in csvs],
+        "fotogramas": len(df),
         "partidas": int(len(partidas)),
         "acciones": {ACCIONES[a]: c for a, c in sorted(conteo.items())},
         "modelos": {},
     }
 
-    todos = crear_modelos(factorizar, balancear)
-    etiquetas, nombres = list(ACCIONES), list(ACCIONES.values())
+    # --- Entrenar cada modelo ---
+    modelos_base = crear_modelos()
+    grupos_ajuste = grupos_para_ajuste(df, grupos)
     for nombre in modelos:
-        modelo = todos[nombre]
         inicio = time.perf_counter()
         log(f"Entrenando {nombre} ...")
+        modelo = elegir_ajuste(nombre, modelos_base[nombre], X, y, grupos_ajuste, log)
+        ajuste = {
+            param.split("__")[-1]: valor
+            for param, valor in modelo.get_params().items()
+            if param.split("__")[-1] in ("alpha", "min_samples_leaf")
+        }
+        log(f"  Elegido: {ajuste}")
+        resultados["modelos"][nombre] = {"ajuste": ajuste}
+
         if validar:
-            cv = validacion_cruzada(modelo, X, y, grupos, pliegues, nucleos, X_aug, y_aug, grupos_aug)
-            r = cv["resumen"]
+            cv = validacion_cruzada(modelo, X, y, grupos, PLIEGUES_VALIDACION, NUCLEOS_VALIDACION)
+            resumen = cv["resumen"]
             log(f"=== {nombre} (validación cruzada, {cv['pliegues']} pliegues) ===")
-            for m in ("accuracy", "balanced_accuracy", "f1_macro"):
-                log(f"{m:<18} {r[m]['media']:.3f} ± {r[m]['desv']:.3f}")
-            log(
-                classification_report(
-                    y, cv["predicciones"], labels=etiquetas, target_names=nombres, zero_division=0
-                )
-            )
-            resultados["modelos"][nombre] = {"validacion_cruzada": r}
-        if X_aug is not None:
-            modelo.fit(np.vstack([X, X_aug]), np.concatenate([y, y_aug]))
-        else:
-            modelo.fit(X, y)
-        ruta = version_dir / f"{nombre}.joblib"
-        joblib.dump(
-            {
-                "version": VERSION_MODELO,
-                "modelo": modelo,
-                "caracteristicas": NOMBRES_CARACTERISTICAS,
-                "acciones": ACCIONES,
-                "nombre_version": nombre_version,
-                "archivos": resultados["archivos"],
-            },
-            ruta,
-        )
-        # Copia como "actual" (la que carga el juego con 1/2). Las versiones
-        # anteriores siguen en modelos/versiones/.
-        shutil.copyfile(ruta, salida / f"{nombre}.joblib")
+            for metrica in ("accuracy", "balanced_accuracy", "f1_macro"):
+                log(f"{metrica:<18} {resumen[metrica]['media']:.3f} ± {resumen[metrica]['desv']:.3f}")
+            log(classification_report(
+                y, cv["predicciones"], labels=list(ACCIONES), target_names=list(ACCIONES.values()),
+                zero_division=0,
+            ))
+            resultados["modelos"][nombre]["validacion_cruzada"] = resumen
+
+        modelo.fit(X, y)
+        guardar_modelo(modelo, nombre, nombre_version, version_dir, salida, resultados["archivos"])
         log(f"{nombre} listo ({time.perf_counter() - inicio:.0f} s)")
 
     texto = json.dumps(resultados, ensure_ascii=False, indent=2, default=str)
@@ -427,35 +450,28 @@ def entrenar(
     return resultados
 
 
-# --------------------------------------------------------------------------
+# ==========================================================================
+# 7. Línea de comandos
+# ==========================================================================
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("csv", nargs="*", help="CSV o carpetas con CSV (sin nada: menú)")
-    parser.add_argument("--todos", action="store_true", help="usar todos los archivos sin menú")
-    parser.add_argument("--salida", default=str(PROJECT_DIR / "modelos"))
+    parser = argparse.ArgumentParser(description="Entrena el MLP y el árbol de decisión.")
+    parser.add_argument("csv", nargs="*", help="CSV o carpetas con CSV (sin nada: el más reciente)")
+    parser.add_argument("--todos", action="store_true", help="usar todos los archivos")
+    parser.add_argument("--elegir", action="store_true", help="elegir archivos de una lista")
+    parser.add_argument("--salida", default=str(PROJECT_DIR / CARPETA_MODELOS))
     parser.add_argument("--version", help="nombre de la versión (predeterminado: fecha y hora)")
     parser.add_argument("--modelos", nargs="+", choices=MODELOS_DISPONIBLES)
     parser.add_argument("--rapido", action="store_true", help="sin validación cruzada")
-    parser.add_argument("--descartar-inicio", type=int, default=0,
-                        help="fotogramas a ignorar al inicio de cada partida (predeterminado: 0)")
-    parser.add_argument("--descartar-antes-choque", type=int, default=0,
-                        help="fotogramas a ignorar antes de cada choque (predeterminado: 0)")
-    parser.add_argument("--retraso", type=int, default=0,
-                        help="fotogramas de retraso de reacción a compensar")
-    parser.add_argument("--espejo", action="store_true", help="x4 datos reflejando las partidas")
-    parser.add_argument("--factorizar", action="store_true", help="predecir dx y dy por separado")
-    parser.add_argument("--balancear", action="store_true", help="mismo peso a todas las acciones")
-    parser.add_argument("--pliegues", type=int, default=5)
-    parser.add_argument("--bloque", type=int, default=450)
-    parser.add_argument("--nucleos", type=int, default=-1)
     args = parser.parse_args()
 
     if args.csv:
         csvs = buscar_csvs(args.csv)
-    elif args.todos or not sys.stdin.isatty():
+    elif args.todos:
         csvs = todos_los_csvs()
-    else:
+    elif args.elegir and sys.stdin.isatty():
         csvs = elegir_csvs()
+    else:
+        csvs = ultimo_csv()
 
     try:
         entrenar(
@@ -464,15 +480,6 @@ def main() -> int:
             version=args.version,
             modelos=args.modelos or MODELOS_DISPONIBLES,
             validar=not args.rapido,
-            descartar_inicio=args.descartar_inicio,
-            descartar_antes_choque=args.descartar_antes_choque,
-            retraso=args.retraso,
-            espejos=args.espejo,
-            factorizar=args.factorizar,
-            balancear=args.balancear,
-            pliegues=args.pliegues,
-            bloque=args.bloque,
-            nucleos=args.nucleos,
         )
     except (OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
