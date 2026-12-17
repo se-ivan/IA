@@ -1,8 +1,8 @@
-"""CNN de 6 clases (desde cero, sin pesos preentrenados) con fotos de dron y de nivel de calle.
+"""Entrena la CNN de 6 clases (desde cero, sin pesos preentrenados) con fotos de dron y de nivel de calle.
 
 Datos:
-  - DisasterView (dron): cache/{train,val,test}.npz  -> crea con src/preparar_datos.py
-  - MEDIC (redes sociales, nivel de calle): cache/medic_{train,val,test}.npz -> crea con src/preparar_medic.py
+  - DisasterView (dron): cache/{train,val,test}.npz              -> se crean con src/preparar_datos.py
+  - MEDIC (redes sociales, nivel de calle): cache/medic_*.npz     -> se crean con src/preparar_medic.py
 
 Clases (los índices 0-3 son los mismos de DisasterView, así que sus etiquetas no cambian):
   0 terremoto | 1 inundación | 2 tornado/huracán | 3 incendio | 4 deslave | 5 sin desastre
@@ -12,231 +12,268 @@ Reglas para que la evaluación sea honesta:
   - La época se elige con validación (unión de val de ambos). Test se usa una sola vez al final
     y se reporta por separado: test dron (DisasterView) y test calle (MEDIC).
 
-Uso:  .venv311/bin/python src/train_6clases.py
+Uso:              .venv311/bin/python src/train_6clases.py
+Si se cortó:      .venv311/bin/python src/train_6clases.py --continuar models/cnn_6clases.keras --epochs 9 --lr 3e-4
+
+Salidas: models/cnn_<tag>.keras + .json (clases), reports/tables/entrenamiento_<tag>.csv y resultados_<tag>.json
 """
 from __future__ import annotations
-import argparse, json, os, time
+
+import argparse
+import json
+import os
+import time
 from pathlib import Path
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")   # menos mensajes de TensorFlow en la terminal
 import numpy as np
 import tensorflow as tf
-from sklearn.metrics import classification_report, confusion_matrix, f1_score, balanced_accuracy_score
+from sklearn.metrics import balanced_accuracy_score, classification_report, confusion_matrix, f1_score
 
-CLASSES = ["earthquake", "flood", "storm", "fire", "landslide", "no_disaster"]
-NOMBRES = ["terremoto", "inundación", "tornado/huracán", "incendio", "deslave", "sin desastre"]
-N = len(CLASSES)
-CACHE_SIZE = (144, 256)
-SEED = 42
-ROOT = Path(__file__).resolve().parents[1]
+from comun import (ALTO_CACHE, ANCHO_CACHE, CARPETA_CACHE, CARPETA_MODELOS, CARPETA_TABLAS, CLASES_6, NOMBRES_6,
+                   cargar_npz, exactitud_por_video)
+from comun_modelo import aplicar_mixup, construir_cnn, crear_aumentacion, crear_optimizador, predecir
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--data", default=str(ROOT / "cache"))
-ap.add_argument("--out", default=str(ROOT / "models"))
-ap.add_argument("--reports", default=str(ROOT / "reports" / "tables"))
-ap.add_argument("--epochs", type=int, default=24)
-ap.add_argument("--size", type=int, nargs=2, default=[96, 176])
-ap.add_argument("--width", type=int, default=32)
-ap.add_argument("--batch", type=int, default=64)
-ap.add_argument("--lr", type=float, default=2e-3)
-ap.add_argument("--mixup", type=float, default=0.2)
-ap.add_argument("--peso-video", type=float, default=0.5)
-ap.add_argument("--peso-calle", type=float, default=0.5,
-                help="fracción del peso de cada clase que va a fotos de calle (MEDIC) vs. dron (DisasterView)")
-ap.add_argument("--tag", default="6clases")
-ap.add_argument("--continuar", default=None,
-                help="modelo .keras para seguir entrenando (p. ej. si se cortó la corrida); usa --lr como tasa inicial sin calentamiento")
-ap.add_argument("--mejor-val", type=float, default=None, help="con --continuar: solo guarda si supera esta exactitud de validación")
-ap.add_argument("--max-pasos", type=int, default=0, help="solo para pruebas rápidas: limita pasos por época")
-args = ap.parse_args()
-H, W = args.size
-D = Path(args.data)
-OUT = Path(args.out); OUT.mkdir(parents=True, exist_ok=True)
-REP = Path(args.reports); REP.mkdir(parents=True, exist_ok=True)
-tf.keras.utils.set_random_seed(SEED)
+# =====================================================================================================
+# 1. CONFIGURACIÓN (todos los valores que se pueden ajustar)
+# =====================================================================================================
+# --- Datos ---
+CLASES = CLASES_6
+NOMBRES = NOMBRES_6
+NUMERO_CLASES = len(CLASES)
+FRACCION_PESO_CALLE = 0.5             # en cada clase con ambos orígenes, la mitad del peso va a calle (MEDIC)
+EXPONENTE_PESO_VIDEO = 0.5            # peso de cada frame de dron = (1 / frames de su video) ** exponente
+
+# --- Red neuronal ---
+ALTO_ENTRADA, ANCHO_ENTRADA = 96, 176  # tamaño con el que entra la imagen a la red
+ANCHO_BASE = 32                       # filtros del primer bloque; se duplican en cada bloque (32-64-128-256)
+DROPOUT = 0.4                         # fracción de neuronas que se apagan al azar antes de la capa final
+REGULARIZACION_L2 = 1e-4              # castigo a pesos grandes en las convoluciones
+
+# --- Entrenamiento ---
+EPOCAS = 24
+TAMANO_LOTE = 64
+TASA_APRENDIZAJE = 2e-3               # tasa máxima, después del calentamiento
+FRACCION_TASA_INICIAL = 0.1           # la tasa empieza en 2e-4 y sube hasta 2e-3...
+EPOCAS_CALENTAMIENTO = 2              # ...durante las 2 primeras épocas; luego baja en coseno hasta 0
+DECAIMIENTO_PESOS = 1e-4              # weight decay de AdamW
+SUAVIZADO_ETIQUETAS = 0.1             # label smoothing
+MIXUP_ALFA = 0.2                      # 0 = sin mixup
+SEMILLA = 42
+
+# --- Evaluación ---
+TAMANO_LOTE_PREDICCION = 256
+
+# --- Salida ---
+ETIQUETA = "6clases"                  # nombre de los archivos: models/cnn_<etiqueta>.keras
 
 
-def load(nombre):
-    d = np.load(D / f"{nombre}.npz")
-    return d["X"], d["y"].astype(np.int32), d["vid"]
+def leer_opciones():
+    """Permite cambiar desde la terminal los valores de arriba sin editar el archivo."""
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data", default=str(CARPETA_CACHE), help="carpeta con los .npz de dron y de MEDIC")
+    ap.add_argument("--out", default=str(CARPETA_MODELOS), help="carpeta donde se guarda el modelo")
+    ap.add_argument("--reports", default=str(CARPETA_TABLAS), help="carpeta de las tablas de resultados")
+    ap.add_argument("--epochs", type=int, default=EPOCAS, help="épocas")
+    ap.add_argument("--size", type=int, nargs=2, default=[ALTO_ENTRADA, ANCHO_ENTRADA], help="alto y ancho de entrada")
+    ap.add_argument("--width", type=int, default=ANCHO_BASE, help="filtros del primer bloque")
+    ap.add_argument("--batch", type=int, default=TAMANO_LOTE, help="tamaño de lote")
+    ap.add_argument("--lr", type=float, default=TASA_APRENDIZAJE, help="tasa de aprendizaje máxima")
+    ap.add_argument("--mixup", type=float, default=MIXUP_ALFA, help="alfa de mixup (0 = sin mixup)")
+    ap.add_argument("--peso-video", type=float, default=EXPONENTE_PESO_VIDEO, help="exponente del peso por video")
+    ap.add_argument("--peso-calle", type=float, default=FRACCION_PESO_CALLE,
+                    help="fracción del peso de cada clase que va a fotos de calle (MEDIC) vs. dron (DisasterView)")
+    ap.add_argument("--tag", default=ETIQUETA, help="nombre de los archivos de salida")
+    ap.add_argument("--continuar", default=None,
+                    help="modelo .keras para seguir entrenando (p. ej. si se cortó la corrida); "
+                         "usa --lr como tasa inicial sin calentamiento")
+    ap.add_argument("--mejor-val", type=float, default=None,
+                    help="con --continuar: solo guarda si supera esta exactitud de validación")
+    ap.add_argument("--max-pasos", type=int, default=0, help="solo para pruebas rápidas: limita pasos por época")
+    return ap.parse_args()
 
 
+opciones = leer_opciones()
+EPOCAS = opciones.epochs
+ALTO_ENTRADA, ANCHO_ENTRADA = opciones.size
+ANCHO_BASE = opciones.width
+TAMANO_LOTE = opciones.batch
+TASA_APRENDIZAJE = opciones.lr
+MIXUP_ALFA = opciones.mixup
+EXPONENTE_PESO_VIDEO = opciones.peso_video
+FRACCION_PESO_CALLE = opciones.peso_calle
+ETIQUETA = opciones.tag
+CARPETA_DATOS = Path(opciones.data)
+CARPETA_SALIDA = Path(opciones.out)
+CARPETA_RESULTADOS = Path(opciones.reports)
+CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
+CARPETA_RESULTADOS.mkdir(parents=True, exist_ok=True)
+tf.keras.utils.set_random_seed(SEMILLA)
+
+# =====================================================================================================
+# 2. DATOS
+# =====================================================================================================
 # Test se carga hasta el final (ahorra memoria y garantiza que no se toca durante el entrenamiento).
 conjuntos = {}
 for split in ("train", "val"):
-    conjuntos[f"dron_{split}"] = load(split)
-    conjuntos[f"calle_{split}"] = load(f"medic_{split}")
-for k, (X, y, v) in conjuntos.items():
-    print(f"{k:12s} {len(y):6d} imágenes  por clase {np.bincount(y, minlength=N)}", flush=True)
+    conjuntos[f"dron_{split}"] = cargar_npz(CARPETA_DATOS / f"{split}.npz")
+    conjuntos[f"calle_{split}"] = cargar_npz(CARPETA_DATOS / f"medic_{split}.npz")
+for nombre, (X, y, _) in conjuntos.items():
+    print(f"{nombre:12s} {len(y):6d} imágenes  por clase {np.bincount(y, minlength=NUMERO_CLASES)}", flush=True)
 
-Xd, yd, vd = conjuntos.pop("dron_train"); Xc, yc, vc = conjuntos.pop("calle_train")
-Xtr = np.concatenate([Xd, Xc]); ytr = np.concatenate([yd, yc]); vtr = np.concatenate([vd, vc])
-es_calle = np.r_[np.zeros(len(yd), bool), np.ones(len(yc), bool)]
-del Xd, Xc
-assert not set(vtr) & set(conjuntos["dron_val"][2]), "fuga: videos de DisasterView compartidos"
-assert not set(vtr) & set(conjuntos["calle_val"][2]), "fuga: imágenes de MEDIC compartidas"
+# Entrenamiento = dron + calle juntos
+X_dron, y_dron, video_dron = conjuntos.pop("dron_train")
+X_calle, y_calle, video_calle = conjuntos.pop("calle_train")
+X_train = np.concatenate([X_dron, X_calle])
+y_train = np.concatenate([y_dron, y_calle])
+video_train = np.concatenate([video_dron, video_calle])
+es_calle = np.r_[np.zeros(len(y_dron), bool), np.ones(len(y_calle), bool)]
+del X_dron, X_calle
+assert not set(video_train) & set(conjuntos["dron_val"][2]), "fuga: videos de DisasterView compartidos"
+assert not set(video_train) & set(conjuntos["calle_val"][2]), "fuga: imágenes de MEDIC compartidas"
 
-# Peso por muestra:
-#  - frames de un mismo video de dron pesan 1/sqrt(frames del video) (no dominan los videos largos);
-#  - dentro de cada clase, una fracción fija del peso va a calle y otra a dron, si la clase tiene ambas;
-#  - todas las clases pesan lo mismo.
-_, inv, nframes = np.unique(vtr, return_inverse=True, return_counts=True)
-sw = (1.0 / nframes[inv]) ** args.peso_video
-for c in range(N):
-    m = ytr == c
-    tiene = [es_calle[m].any(), (~es_calle[m]).any()]
-    for calle, frac in ((True, args.peso_calle), (False, 1 - args.peso_calle)):
-        mm = m & (es_calle == calle)
-        if mm.any():
-            sw[mm] *= (frac if all(tiene) else 1.0) / sw[mm].sum()
-sw = (sw * len(sw) / sw.sum()).astype(np.float32)
+# Peso de cada imagen de entrenamiento:
+#   1. Los frames de un mismo video de dron pesan (1 / frames del video) ** exponente (no dominan los largos).
+#   2. Dentro de cada clase, una fracción fija del peso va a calle y el resto a dron (si la clase tiene ambos).
+#   3. Todas las clases pesan lo mismo y el peso promedio es 1.
+_, video_de_cada_imagen, frames_por_video = np.unique(video_train, return_inverse=True, return_counts=True)
+peso_muestra = (1.0 / frames_por_video[video_de_cada_imagen]) ** EXPONENTE_PESO_VIDEO
+for clase in range(NUMERO_CLASES):
+    de_la_clase = y_train == clase
+    tiene_ambos = es_calle[de_la_clase].any() and (~es_calle[de_la_clase]).any()
+    for de_calle, fraccion in ((True, FRACCION_PESO_CALLE), (False, 1 - FRACCION_PESO_CALLE)):
+        seleccion = de_la_clase & (es_calle == de_calle)
+        if seleccion.any():
+            peso_muestra[seleccion] *= (fraccion if tiene_ambos else 1.0) / peso_muestra[seleccion].sum()
+peso_muestra = (peso_muestra * len(peso_muestra) / peso_muestra.sum()).astype(np.float32)
 
-augment = tf.keras.Sequential([
-    tf.keras.layers.RandomCrop(int(CACHE_SIZE[0] * 0.85), int(CACHE_SIZE[1] * 0.85)),
-    tf.keras.layers.Resizing(H, W),
-    tf.keras.layers.RandomFlip("horizontal"),
-    tf.keras.layers.RandomRotation(0.04),
-    tf.keras.layers.RandomBrightness(0.15),
-    tf.keras.layers.RandomContrast(0.2),
-], name="aumentacion")
-resize_eval = tf.keras.layers.Resizing(H, W)
-
-
-def mezclar(x, t, w):
-    # Mixup (igual que en train_mejorado.py).
-    if args.mixup <= 0:
-        return x, t, w
-    n = tf.shape(x)[0]
-    g1 = tf.random.gamma([n], args.mixup); g2 = tf.random.gamma([n], args.mixup)
-    lam = g1 / (g1 + g2)
-    idx = tf.random.shuffle(tf.range(n))
-    lx = tf.reshape(lam, [-1, 1, 1, 1]); lt = tf.reshape(lam, [-1, 1])
-    return (lx * x + (1 - lx) * tf.gather(x, idx), lt * t + (1 - lt) * tf.gather(t, idx),
-            lam * w + (1 - lam) * tf.gather(w, idx))
+# =====================================================================================================
+# 3. LOTES Y AUMENTACIÓN
+# =====================================================================================================
+aumentacion = crear_aumentacion(ALTO_ENTRADA, ANCHO_ENTRADA)
+redimensionar = tf.keras.layers.Resizing(ALTO_ENTRADA, ANCHO_ENTRADA)   # para validación y prueba (sin cambios)
 
 
-def lotes(X, y, w=None, barajar=False):
-    # Generador por lotes: evita que TensorFlow copie todo el arreglo de imágenes a memoria otra vez.
-    def gen():
-        idx = np.arange(len(X))
+def lotes(X, y, pesos=None, barajar=False):
+    """Dataset por lotes a partir de un generador: evita que TensorFlow copie todas las imágenes otra vez."""
+    def generador():
+        orden = np.arange(len(X))
         if barajar:
-            np.random.default_rng().shuffle(idx)
-        n = (len(idx) // args.batch) * args.batch if barajar else len(idx)
-        for i in range(0, n, args.batch):
-            j = np.sort(idx[i:i + args.batch])
-            yield (X[j], y[j], w[j]) if w is not None else (X[j], y[j])
-    sig = [tf.TensorSpec((None, *CACHE_SIZE, 3), tf.uint8), tf.TensorSpec((None,), tf.int32)]
-    if w is not None:
-        sig.append(tf.TensorSpec((None,), tf.float32))
-    return tf.data.Dataset.from_generator(gen, output_signature=tuple(sig))
+            np.random.default_rng().shuffle(orden)   # sin semilla: cada época baraja distinto
+        # al entrenar se descarta el último lote incompleto
+        hasta = (len(orden) // TAMANO_LOTE) * TAMANO_LOTE if barajar else len(orden)
+        for inicio in range(0, hasta, TAMANO_LOTE):
+            indices = np.sort(orden[inicio:inicio + TAMANO_LOTE])
+            yield (X[indices], y[indices], pesos[indices]) if pesos is not None else (X[indices], y[indices])
+
+    firma = [tf.TensorSpec((None, ALTO_CACHE, ANCHO_CACHE, 3), tf.uint8), tf.TensorSpec((None,), tf.int32)]
+    if pesos is not None:
+        firma.append(tf.TensorSpec((None,), tf.float32))
+    return tf.data.Dataset.from_generator(generador, output_signature=tuple(firma))
 
 
-def ds_train():
-    ds = lotes(Xtr, ytr, sw, barajar=True)
-    ds = ds.map(lambda x, t, w: mezclar(augment(tf.cast(x, tf.float32), training=True), tf.one_hot(t, N), w),
-                num_parallel_calls=tf.data.AUTOTUNE)
+def preparar_lote_entrenamiento(imagenes, etiquetas, pesos):
+    imagenes = aumentacion(tf.cast(imagenes, tf.float32), training=True)
+    etiquetas = tf.one_hot(etiquetas, NUMERO_CLASES)
+    if MIXUP_ALFA <= 0:
+        return imagenes, etiquetas, pesos
+    return aplicar_mixup(imagenes, etiquetas, MIXUP_ALFA, pesos)
+
+
+def datos_entrenamiento():
+    ds = lotes(X_train, y_train, peso_muestra, barajar=True)
+    ds = ds.map(preparar_lote_entrenamiento, num_parallel_calls=tf.data.AUTOTUNE)
     return ds.prefetch(tf.data.AUTOTUNE)
 
 
-def ds_eval(X, y):
-    return lotes(X, y).map(lambda x, t: (resize_eval(tf.cast(x, tf.float32)), tf.one_hot(t, N)),
-                  num_parallel_calls=tf.data.AUTOTUNE).prefetch(tf.data.AUTOTUNE)
-
-
-def conv_bn(x, f, k=3, s=1):
-    x = tf.keras.layers.Conv2D(f, k, strides=s, padding="same", use_bias=False,
-                               kernel_regularizer=tf.keras.regularizers.l2(1e-4))(x)
-    x = tf.keras.layers.BatchNormalization()(x)
-    return tf.keras.layers.Activation("swish")(x)
-
-
-def bloque(x, f):
-    atajo = x
-    x = conv_bn(x, f)
-    x = tf.keras.layers.Conv2D(f, 3, padding="same", use_bias=False, kernel_regularizer=tf.keras.regularizers.l2(1e-4))(x)
-    x = tf.keras.layers.BatchNormalization()(x)
-    if atajo.shape[-1] != f:
-        atajo = tf.keras.layers.Conv2D(f, 1, use_bias=False)(atajo)
-        atajo = tf.keras.layers.BatchNormalization()(atajo)
-    return tf.keras.layers.Activation("swish")(tf.keras.layers.Add()([x, atajo]))
-
-
-def build():
-    w = args.width
-    inp = tf.keras.Input((H, W, 3))
-    x = tf.keras.layers.Rescaling(1 / 127.5, offset=-1)(inp)
-    x = conv_bn(x, w, 3, 2)
-    for f in [w, 2 * w, 4 * w, 8 * w]:
-        x = bloque(x, f)
-        x = tf.keras.layers.MaxPooling2D()(x)
-    x = conv_bn(x, 8 * w, 3)
-    x = tf.keras.layers.GlobalAveragePooling2D()(x)
-    x = tf.keras.layers.Dropout(0.4)(x)
-    out = tf.keras.layers.Dense(N, activation="softmax")(x)
-    return tf.keras.Model(inp, out, name="cnn_desastres_6clases")
+def datos_evaluacion(X, y):
+    ds = lotes(X, y).map(lambda imagenes, etiquetas: (redimensionar(tf.cast(imagenes, tf.float32)),
+                                                      tf.one_hot(etiquetas, NUMERO_CLASES)),
+                         num_parallel_calls=tf.data.AUTOTUNE)
+    return ds.prefetch(tf.data.AUTOTUNE)
 
 
 # Validación = unión de val dron + val calle (así la época elegida sirve para ambos tipos de imagen).
-Xva = np.concatenate([conjuntos["dron_val"][0], conjuntos["calle_val"][0]])
-yva = np.concatenate([conjuntos["dron_val"][1], conjuntos["calle_val"][1]])
+X_val = np.concatenate([conjuntos["dron_val"][0], conjuntos["calle_val"][0]])
+y_val = np.concatenate([conjuntos["dron_val"][1], conjuntos["calle_val"][1]])
 
-model = tf.keras.models.load_model(args.continuar) if args.continuar else build()
-print("parametros", model.count_params(), flush=True)
-steps = len(Xtr) // args.batch
-if args.max_pasos:
-    steps = min(steps, args.max_pasos)
-if args.continuar:
-    # Tramo final del coseno: baja de --lr a 0 en las épocas que faltan.
-    sched = tf.keras.optimizers.schedules.CosineDecay(args.lr, decay_steps=steps * args.epochs)
+# =====================================================================================================
+# 4. MODELO
+# =====================================================================================================
+if opciones.continuar:
+    modelo = tf.keras.models.load_model(opciones.continuar)
 else:
-    sched = tf.keras.optimizers.schedules.CosineDecay(args.lr * 0.1, decay_steps=steps * args.epochs,
-                                                      warmup_target=args.lr, warmup_steps=steps * 2)
-model.compile(optimizer=tf.keras.optimizers.AdamW(sched, weight_decay=1e-4),
-              loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.1), metrics=["accuracy"])
-ckpt = OUT / f"cnn_{args.tag}.keras"
-cbs = [tf.keras.callbacks.ModelCheckpoint(ckpt, monitor="val_accuracy", save_best_only=True,
-                                          initial_value_threshold=args.mejor_val),
-       tf.keras.callbacks.CSVLogger(REP / f"entrenamiento_{args.tag}.csv", append=bool(args.continuar))]
-t0 = time.time()
-hist = model.fit(ds_train().repeat(), steps_per_epoch=steps, validation_data=ds_eval(Xva, yva),
-                 epochs=args.epochs, callbacks=cbs, verbose=2)
-print("tiempo", round(time.time() - t0), "s", flush=True)
-del Xtr, Xva
+    modelo = construir_cnn(ALTO_ENTRADA, ANCHO_ENTRADA, NUMERO_CLASES, ANCHO_BASE, DROPOUT, REGULARIZACION_L2,
+                           nombre="cnn_desastres_6clases")
+print("parametros", modelo.count_params(), flush=True)
 
-best = tf.keras.models.load_model(ckpt)
-(OUT / f"cnn_{args.tag}.json").write_text(json.dumps({"classes": CLASSES, "nombres": NOMBRES}, ensure_ascii=False, indent=2))
+# =====================================================================================================
+# 5. ENTRENAMIENTO
+# =====================================================================================================
+pasos_por_epoca = len(X_train) // TAMANO_LOTE
+if opciones.max_pasos:
+    pasos_por_epoca = min(pasos_por_epoca, opciones.max_pasos)
+if opciones.continuar:
+    # Tramo final del coseno: baja de --lr a 0 en las épocas que faltan (sin calentamiento).
+    tasa = tf.keras.optimizers.schedules.CosineDecay(TASA_APRENDIZAJE, decay_steps=pasos_por_epoca * EPOCAS)
+    optimizador = tf.keras.optimizers.AdamW(tasa, weight_decay=DECAIMIENTO_PESOS)
+else:
+    optimizador = crear_optimizador(TASA_APRENDIZAJE, pasos_totales=pasos_por_epoca * EPOCAS,
+                                    pasos_calentamiento=pasos_por_epoca * EPOCAS_CALENTAMIENTO,
+                                    fraccion_tasa_inicial=FRACCION_TASA_INICIAL, decaimiento_pesos=DECAIMIENTO_PESOS)
+modelo.compile(optimizer=optimizador,
+               loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=SUAVIZADO_ETIQUETAS),
+               metrics=["accuracy"])
 
+ruta_modelo = CARPETA_SALIDA / f"cnn_{ETIQUETA}.keras"
+callbacks = [
+    tf.keras.callbacks.ModelCheckpoint(ruta_modelo, monitor="val_accuracy", save_best_only=True,
+                                       initial_value_threshold=opciones.mejor_val),     # guarda la mejor época
+    tf.keras.callbacks.CSVLogger(CARPETA_RESULTADOS / f"entrenamiento_{ETIQUETA}.csv", append=bool(opciones.continuar)),
+]
+inicio = time.time()
+historial = modelo.fit(datos_entrenamiento().repeat(), steps_per_epoch=pasos_por_epoca,
+                       validation_data=datos_evaluacion(X_val, y_val),
+                       epochs=EPOCAS, callbacks=callbacks, verbose=2)
+print("tiempo", round(time.time() - inicio), "s", flush=True)
+del X_train, X_val
 
-def predecir_tta(X):
-    ps = []
-    for i in range(0, len(X), 256):
-        b = X[i:i + 256]
-        vistas = [b, b[:, :, ::-1], b[:, 11:133, 19:237]]
-        ps.append(np.mean([best(resize_eval(tf.cast(v, tf.float32)), training=False).numpy() for v in vistas], axis=0))
-    return np.concatenate(ps)
+mejor_modelo = tf.keras.models.load_model(ruta_modelo)
+(CARPETA_SALIDA / f"cnn_{ETIQUETA}.json").write_text(
+    json.dumps({"classes": CLASES, "nombres": NOMBRES}, ensure_ascii=False, indent=2))
 
-
-def evaluar(nombre, X, y, v):
-    p = predecir_tta(X); pred = p.argmax(1)
-    presentes = sorted(set(y.tolist()))
-    res = {"n_imagenes": int(len(y)), "accuracy": float((pred == y).mean()),
-           "macro_f1": float(f1_score(y, pred, labels=presentes, average="macro")),
-           "balanced_accuracy": float(balanced_accuracy_score(y, pred)),
-           "report": classification_report(y, pred, labels=range(N), target_names=NOMBRES, output_dict=True, zero_division=0),
-           "confusion_matrix": confusion_matrix(y, pred, labels=range(N)).tolist()}
+# =====================================================================================================
+# 6. EVALUACIÓN (mejor época, con TTA)
+# =====================================================================================================
+def evaluar(nombre, X, y, videos):
+    probabilidades = predecir(mejor_modelo, X, redimensionar, usar_tta=True, tamano_lote=TAMANO_LOTE_PREDICCION)
+    prediccion = probabilidades.argmax(1)
+    clases_presentes = sorted(set(y.tolist()))
+    resultado = {"n_imagenes": int(len(y)), "accuracy": float((prediccion == y).mean()),
+                 "macro_f1": float(f1_score(y, prediccion, labels=clases_presentes, average="macro")),
+                 "balanced_accuracy": float(balanced_accuracy_score(y, prediccion)),
+                 "report": classification_report(y, prediccion, labels=range(NUMERO_CLASES), target_names=NOMBRES,
+                                                 output_dict=True, zero_division=0),
+                 "confusion_matrix": confusion_matrix(y, prediccion, labels=range(NUMERO_CLASES)).tolist()}
     if nombre.startswith("dron"):
         # Comparación justa con el modelo de 4 clases: solo se acepta una de las 4 clases de dron.
-        pred4 = p[:, :4].argmax(1)
-        res["accuracy_solo_4_clases"] = float((pred4 == y).mean())
-        vids = np.unique(v)
-        vy = np.array([y[v == x][0] for x in vids]); vp = np.array([p[v == x].mean(0).argmax() for x in vids])
-        res["video_accuracy"] = float((vy == vp).mean()); res["n_videos"] = int(len(vids))
-    print(nombre, json.dumps({k: (round(x, 4) if isinstance(x, float) else x) for k, x in res.items()
+        prediccion_4 = probabilidades[:, :4].argmax(1)
+        resultado["accuracy_solo_4_clases"] = float((prediccion_4 == y).mean())
+        lista_videos, y_video, pred_video = exactitud_por_video(probabilidades, y, videos)
+        resultado["video_accuracy"] = float((y_video == pred_video).mean())
+        resultado["n_videos"] = int(len(lista_videos))
+    print(nombre, json.dumps({k: (round(x, 4) if isinstance(x, float) else x) for k, x in resultado.items()
                               if k not in ("report", "confusion_matrix")}), flush=True)
-    return res
+    return resultado
 
 
-conjuntos["dron_test"] = load("test"); conjuntos["calle_test"] = load("medic_test")
-r = {"args": vars(args), "classes": CLASSES, "nombres": NOMBRES, "epochs": len(hist.epoch)}
-for k in ("dron_val", "calle_val", "dron_test", "calle_test"):
-    r[k] = evaluar(k, *conjuntos[k])
-(REP / f"resultados_{args.tag}.json").write_text(json.dumps(r, ensure_ascii=False, indent=2))
+conjuntos["dron_test"] = cargar_npz(CARPETA_DATOS / "test.npz")
+conjuntos["calle_test"] = cargar_npz(CARPETA_DATOS / "medic_test.npz")
+resultados = {"args": vars(opciones), "classes": CLASES, "nombres": NOMBRES, "epochs": len(historial.epoch)}
+for nombre in ("dron_val", "calle_val", "dron_test", "calle_test"):
+    resultados[nombre] = evaluar(nombre, *conjuntos[nombre])
+
+# =====================================================================================================
+# 7. GUARDADO
+# =====================================================================================================
+(CARPETA_RESULTADOS / f"resultados_{ETIQUETA}.json").write_text(json.dumps(resultados, ensure_ascii=False, indent=2))

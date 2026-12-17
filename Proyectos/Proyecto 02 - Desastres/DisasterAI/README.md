@@ -14,9 +14,9 @@ Proyecto académico para clasificar visualmente escenas de desastres mediante CN
 Se recomienda Python 3.11 por compatibilidad amplia con TensorFlow. En macOS Apple Silicon, verificar la versión compatible de TensorFlow con el entorno antes de instalar.
 
 ```bash
-cd "Inteligencia Artificial/Proyecto 02 - DisasterAI/DisasterAI"
-python3 -m venv .venv
-source .venv/bin/activate
+cd "Inteligencia Artificial/Proyecto 02 - Desastres/DisasterAI"
+python3.11 -m venv .venv311
+source .venv311/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 jupyter lab
@@ -24,7 +24,7 @@ jupyter lab
 
 ## Datos
 
-Colocar copias o enlaces organizados por clase en `datasets/images/{train,val,test}/` y clips en `datasets/videos/{train,val,test}/`. Las clases esperadas son: incendios, inundaciones, sin_desastre, terremotos, tornados y tsunamis. Dividir por evento o video antes de extraer fotogramas para evitar fuga de datos. No se duplicó ni reorganizó el dataset original.
+Los datos originales están fuera de esta carpeta, en `../Dataset/` (DisasterView, MEDIC y el dataset propio), y no se modifican. Los scripts `src/preparar_*.py` los leen, separan train/val/test por video o por serie (para evitar fuga de datos) y guardan las imágenes ya reducidas en `cache/*.npz`. Los modelos quedan en `models/` y los resultados en `reports/`.
 
 ## Ruta de trabajo
 
@@ -93,7 +93,7 @@ Detalles: `reports/entrenamiento_7clases.md`.
 
 ## Detección en tiempo real (diciembre 2026)
 
-`src/tiempo_real.py` reproduce el video en una ventana y muestra encima lo que detecta mientras avanza: la etiqueta de la escena, las barras de probabilidad de cada clase (barra = promedio de la escena, raya blanca = frame actual) y la vibración de la cámara. Usa las mismas reglas que `analizar_video.py`, pero solo con lo que ya pasó, así que al empezar cada escena la etiqueta tarda unos segundos en estabilizarse. Con `sin nombre.mp4` da las mismas 13 escenas y etiquetas que `analizar_video.py`.
+`src/tiempo_real.py` reproduce el video en una ventana y muestra encima lo que detecta mientras avanza: la etiqueta de la escena, y las barras de probabilidad de cada clase (barra = promedio de la escena, raya blanca = frame actual). El panel de vibración de la cámara está oculto; se ve con `--ver-vibracion`. Usa las mismas reglas que `analizar_video.py`, pero solo con lo que ya pasó, así que al empezar cada escena la etiqueta tarda unos segundos en estabilizarse. Con `sin nombre.mp4` da las mismas 13 escenas y etiquetas que `analizar_video.py`.
 
 ```bash
 .venv311/bin/python src/tiempo_real.py "ruta/al/video.mp4"
@@ -105,4 +105,14 @@ La clase deslave no aparece en la ventana (su probabilidad se reparte entre las 
 
 Teclas: espacio = pausa, `d` / `a` (o flechas) = adelantar o regresar 5 s, `s` = captura en `reports/capturas/`, `q` o Esc = salir.
 
+**Sismos (16 dic):** la escena se marca terremoto cuando en los últimos 2 s la mayoría (60%) de las mediciones tienen sacudida de cámara fuerte (≥ 10 px). Antes se pedían 3 s seguidos y, como en un sismo la imagen se barre por momentos, tardaba ~10 s en marcarlo; ahora lo marca ~1.7 s después de que empieza a temblar. Opciones: `--umbral-vibracion`, `--ventana-vibracion`, `--fraccion-vibracion` (igual en `analizar_video.py`).
+
 `analizar_video.py` ya no necesita ffmpeg: si no está instalado, deja el mp4 que escribe OpenCV (se ve igual, solo pesa más).
+
+## Organización del código (17 dic 2026)
+
+Se reordenaron todos los scripts de `src/` para que sean más fáciles de leer, sin cambiar lo que hacen. Cada uno empieza con una sección **1. Configuración** donde están, con nombre y comentario, todos los valores que se pueden ajustar: tasas de aprendizaje, épocas, tamaño de lote, dropout, pesos por video, umbrales del video, etc. Después siguen las secciones de datos, modelo, entrenamiento, evaluación y guardado. Lo que comparten varios scripts (arquitectura de la CNN, aumentación, mixup, TTA, rutas, clases y umbrales del video) está en `src/comun.py` y `src/comun_modelo.py`. El mapa de los scripts está en `src/README.md`.
+
+Se comprobó con la misma semilla que dan lo mismo que antes: `train_mejorado.py` y `train_6clases.py` dan pesos idénticos; `afinar_7clases.py`, `--continuar` y `train_baseline.py` dan las mismas métricas (sus pesos cambian en la cuarta cifra decimal, igual que entre dos corridas del código original); `evaluar.py` da las mismas métricas; los `preparar_*.py` generan los mismos `.npz`, y `analizar_video.py` y `tiempo_real.py` dan las mismas escenas, CSV, gráfica y video. Único cambio de comportamiento: en `analizar_video.py`, si una escena no tenía ningún frame clasificado, el respaldo usaba 4 clases fijas aunque el modelo tuviera 7; ahora usa las del modelo.
+
+**Limpieza (17 dic):** se borraron el respaldo `src_antes_limpieza/`, las copias viejas del README, el experimento descartado de AIDER (`preparar_aider.py`, la opción `--extra` de `train_mejorado.py` y sus tablas; los números siguen en `reports/entrenamiento_mejorado.md`), las carpetas vacías de la plantilla (`datasets/`, `frontend/`, `reports/figures/`), `models/classes.json` (no lo usaba ningún script) y los archivos temporales de `cache/` que se usaron para subir las imágenes al servidor de entrenamiento. Después de quitar `--extra`, `train_mejorado.py` sigue dando pesos idénticos.

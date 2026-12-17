@@ -72,7 +72,7 @@ En validación, AIDER subió apenas la exactitud por imagen (67.2% a 67.6%) y ba
 
 **Conclusión: AIDER no mejora el modelo, así que se mantiene `cnn_mejorada.keras` (solo DisasterView).** El motivo es el cambio de dominio. Las fotos de AIDER vienen de internet, son pequeñas (muchas de unos 250×250), de estilos variados y algunas tienen texto encima. Los frames de DisasterView son de video de dron en 1080p. Lo que el modelo aprende de AIDER no se traslada a los videos de prueba. Agregar imágenes solo sirve si se parecen a las que se van a clasificar.
 
-Para repetirlo: `src/preparar_aider.py` y luego `src/train_mejorado.py --extra cache/extra_aider.npz --tag aider`. Los resultados están en `reports/tables/resultados_cnn_aider.json`.
+Como el experimento se descartó, el 17 dic 2026 se quitaron del proyecto su script (`preparar_aider.py`), la opción `--extra` de `train_mejorado.py` y sus tablas. Los números de arriba son los que se obtuvieron.
 
 Otras fuentes que se revisaron:
 - UAVs-TEBDE (terremoto de Turquía 2023, Mendeley): 1,636 imágenes de fuentes mezcladas, con el mismo problema de dominio.

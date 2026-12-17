@@ -1,6 +1,6 @@
 """Prepara el dataset propio (dataset/<clase>/*.jpg) en cache/usuario_{train,val,test}.npz.
 
-Clases del zip: incendio, inundacion, terremoto, tornado, tsunami -> índices del modelo de 7 clases:
+Clases del zip -> índices del modelo de 7 clases:
   terremoto 0 | inundación 1 | tornado/huracán 2 | incendio 3 | (deslave 4) | (sin desastre 5) | tsunami 6
 
 Reglas contra la fuga de datos:
@@ -14,117 +14,173 @@ Reglas contra la fuga de datos:
 Uso:  .venv311/bin/python src/preparar_usuario.py --dataset "ruta/a/dataset"
 """
 from __future__ import annotations
-import argparse, re
+
+import argparse
+import re
 from collections import defaultdict
 from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]
-MAPA = {"terremoto": 0, "inundacion": 1, "tornado": 2, "incendio": 3, "tsunami": 6}
+from comun import ALTO_CACHE, ANCHO_CACHE, CARPETA_CACHE, CARPETA_DATASETS, recortar_a_16x9
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--dataset", default=str(ROOT.parent / "Dataset" / "dataset"))
-ap.add_argument("--cache", default=str(ROOT / "cache"))
-ap.add_argument("--frac-val", type=float, default=0.15)
-ap.add_argument("--frac-test", type=float, default=0.15)
-ap.add_argument("--semilla", type=int, default=42)
-args = ap.parse_args()
-CACHE = Path(args.cache)
+# =====================================================================================================
+# 1. CONFIGURACIÓN
+# =====================================================================================================
+CARPETA_DATASET = CARPETA_DATASETS / "dataset"
+# Carpeta del zip -> índice de clase del modelo de 7 clases
+CARPETA_A_CLASE = {"terremoto": 0, "inundacion": 1, "tornado": 2, "incendio": 3, "tsunami": 6}
+NUMERO_CLASES_MODELO = 7
+MARCA_FRAMES_VIDEO = "/revision_"     # imágenes que son frames del video de prueba
+FRACCION_VALIDACION = 0.15
+FRACCION_PRUEBA = 0.15
+SEMILLA = 42
+
+# Casi copias
+UMBRAL_CASI_COPIA = 0.95              # similitud (producto punto de huellas) desde la que dos imágenes son "la misma"
+TAMANO_HUELLA = (32, 24)              # miniatura (ancho, alto) con la que se comparan
+BLOQUE_COMPARACION = 500              # imágenes que se comparan a la vez (limita la memoria)
+PRUEBAS_A_PROTEGER = ("val.npz", "test.npz", "medic_val.npz", "medic_test.npz")
+
+# Patrones de nombre que indican que varias imágenes son de la misma serie o video
+PATRONES_SERIE = (r"^(tohoku_\d+)_", r"^(tornado\d+)_", r"^(sismo_q\d)_", r"^(japon)_", r"^(vista)_",
+                  r"^(b46d01)-", r"^(\d+)_\d+$")
 
 
-def a_16x9(im: Image.Image) -> np.ndarray:
-    w, h = im.size
-    if w / h > 16 / 9:
-        nw = int(h * 16 / 9); im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
-    else:
-        nh = int(w * 9 / 16); im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
-    return np.asarray(im.resize((256, 144), Image.BILINEAR))
+def leer_opciones():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dataset", default=str(CARPETA_DATASET), help="carpeta con una subcarpeta por clase")
+    ap.add_argument("--cache", default=str(CARPETA_CACHE), help="carpeta de la caché (.npz)")
+    ap.add_argument("--frac-val", type=float, default=FRACCION_VALIDACION)
+    ap.add_argument("--frac-test", type=float, default=FRACCION_PRUEBA)
+    ap.add_argument("--semilla", type=int, default=SEMILLA)
+    return ap.parse_args()
 
 
-def huella(a: np.ndarray) -> np.ndarray:
+opciones = leer_opciones()
+CARPETA_DATASET = Path(opciones.dataset)
+CARPETA_SALIDA = Path(opciones.cache)
+FRACCION_VALIDACION = opciones.frac_val
+FRACCION_PRUEBA = opciones.frac_test
+SEMILLA = opciones.semilla
+
+
+# =====================================================================================================
+# 2. FUNCIONES
+# =====================================================================================================
+def huella(imagen: np.ndarray) -> np.ndarray:
     """Miniatura 32x24 normalizada: dos imágenes casi iguales tienen producto punto cercano a 1."""
-    x = np.asarray(Image.fromarray(a).resize((32, 24), Image.BILINEAR), np.float32).flatten()
+    x = np.asarray(Image.fromarray(imagen).resize(TAMANO_HUELLA, Image.BILINEAR), np.float32).flatten()
     x -= x.mean()
     return x / (np.linalg.norm(x) + 1e-6)
 
 
-def grupo_por_nombre(clase: str, nombre: str) -> str | None:
-    base = nombre.rsplit(".", 1)[0]
-    for patron in (r"^(tohoku_\d+)_", r"^(tornado\d+)_", r"^(sismo_q\d)_", r"^(japon)_", r"^(vista)_",
-                   r"^(b46d01)-", r"^(\d+)_\d+$"):
-        m = re.match(patron, base)
-        if m:
-            return f"{clase}/{m.group(1)}"
+def grupo_por_nombre(clase: str, nombre_archivo: str) -> str | None:
+    """Nombre de la serie a la que pertenece la imagen, o None si es una imagen suelta."""
+    base = nombre_archivo.rsplit(".", 1)[0]
+    for patron in PATRONES_SERIE:
+        coincidencia = re.match(patron, base)
+        if coincidencia:
+            return f"{clase}/{coincidencia.group(1)}"
     return None  # imagen suelta (ndi_*, *_train, extra_*): se agrupa solo por similitud
 
 
-def main():
-    rutas, clases, X, completas = [], [], [], []
-    for d in sorted(Path(args.dataset).iterdir()):
-        if d.is_dir() and d.name in MAPA:
-            for f in sorted(d.glob("*.jpg")):
-                rutas.append(f"{d.name}/{f.name}"); clases.append(MAPA[d.name])
-                im = Image.open(f).convert("RGB")
-                X.append(a_16x9(im)); completas.append(np.asarray(im.resize((256, 144), Image.BILINEAR)))
-    X = np.stack(X); y = np.array(clases, np.int32); rutas = np.array(rutas)
-    es_video = np.array(["/revision_" in r for r in rutas])
-    print(f"{len(y)} imágenes; {es_video.sum()} son frames del video de prueba (revision_*)")
-    np.savez(CACHE / "usuario_video.npz", X=X[es_video], y=y[es_video], vid=rutas[es_video])
+def similitud_maxima(huellas_a: np.ndarray, huellas_b: np.ndarray) -> np.ndarray:
+    """Para cada imagen de A, la similitud con su imagen más parecida de B (por bloques)."""
+    return np.concatenate([(huellas_a[i:i + BLOQUE_COMPARACION] @ huellas_b.T).max(1)
+                           for i in range(0, len(huellas_a), BLOQUE_COMPARACION)])
 
-    H = np.stack([huella(a) for a in X])
-    # La comparación se hace con el recorte 16:9 y con la imagen completa (otros datasets pudieron recortar distinto).
-    H2 = np.stack([huella(a) for a in completas]); del completas
-    # 3. casi copias de val/test de otros datasets
+
+# =====================================================================================================
+# 3. PROCESO
+# =====================================================================================================
+def main():
+    # --- 3.1 Lectura ---
+    rutas, clases, X, completas = [], [], [], []
+    for carpeta in sorted(CARPETA_DATASET.iterdir()):
+        if carpeta.is_dir() and carpeta.name in CARPETA_A_CLASE:
+            for archivo in sorted(carpeta.glob("*.jpg")):
+                rutas.append(f"{carpeta.name}/{archivo.name}")
+                clases.append(CARPETA_A_CLASE[carpeta.name])
+                imagen = Image.open(archivo).convert("RGB")
+                X.append(recortar_a_16x9(imagen))                                              # recorte 16:9
+                completas.append(np.asarray(imagen.resize((ANCHO_CACHE, ALTO_CACHE), Image.BILINEAR)))  # sin recorte
+    X = np.stack(X)
+    y = np.array(clases, np.int32)
+    rutas = np.array(rutas)
+
+    # --- 3.2 Regla 1: frames del video de prueba, aparte ---
+    es_frame_video = np.array([MARCA_FRAMES_VIDEO in r for r in rutas])
+    print(f"{len(y)} imágenes; {es_frame_video.sum()} son frames del video de prueba (revision_*)")
+    np.savez(CARPETA_SALIDA / "usuario_video.npz", X=X[es_frame_video], y=y[es_frame_video], vid=rutas[es_frame_video])
+
+    # --- 3.3 Regla 3: casi copias de val/test de otros datasets ---
+    huellas = np.stack([huella(a) for a in X])
+    # Se compara con el recorte 16:9 y con la imagen completa (otros datasets pudieron recortar distinto).
+    huellas_completas = np.stack([huella(a) for a in completas])
+    del completas
     quitar = np.zeros(len(y), bool)
-    for arch in ("val.npz", "test.npz", "medic_val.npz", "medic_test.npz"):
-        p = CACHE / arch
-        if not p.exists():
+    for archivo in PRUEBAS_A_PROTEGER:
+        ruta = CARPETA_SALIDA / archivo
+        if not ruta.exists():
             continue
-        T = np.stack([huella(a) for a in np.load(p)["X"]])
-        sim = np.concatenate([np.maximum((H[i:i + 500] @ T.T).max(1), (H2[i:i + 500] @ T.T).max(1))
-                              for i in range(0, len(H), 500)])
-        quitar |= sim >= 0.95
-        print(f"  casi copias de {arch}: {(sim >= 0.95).sum()}")
-    quitar |= es_video
-    # 2. grupos: por nombre y por casi copia (unión de conjuntos)
+        huellas_prueba = np.stack([huella(a) for a in np.load(ruta)["X"]])
+        similitud = np.maximum(similitud_maxima(huellas, huellas_prueba),
+                               similitud_maxima(huellas_completas, huellas_prueba))
+        quitar |= similitud >= UMBRAL_CASI_COPIA
+        print(f"  casi copias de {archivo}: {(similitud >= UMBRAL_CASI_COPIA).sum()}")
+    quitar |= es_frame_video
+
+    # --- 3.4 Regla 2: grupos por nombre de serie y por casi copia (unión de conjuntos) ---
     padre = list(range(len(y)))
+
     def raiz(i):
         while padre[i] != i:
-            padre[i] = padre[padre[i]]; i = padre[i]
+            padre[i] = padre[padre[i]]
+            i = padre[i]
         return i
+
     por_nombre = defaultdict(list)
-    for i, r in enumerate(rutas):
-        g = grupo_por_nombre(*r.split("/"))
-        if g:
-            por_nombre[g].append(i)
-    for idx in por_nombre.values():
-        for i in idx[1:]:
-            padre[raiz(i)] = raiz(idx[0])
-    for i in range(0, len(H), 500):
-        S = H[i:i + 500] @ H.T
-        for a, b in zip(*np.where(S >= 0.95)):
-            if i + a != b:
-                padre[raiz(i + a)] = raiz(b)
+    for i, ruta in enumerate(rutas):
+        serie = grupo_por_nombre(*ruta.split("/"))
+        if serie:
+            por_nombre[serie].append(i)
+    for indices in por_nombre.values():
+        for i in indices[1:]:
+            padre[raiz(i)] = raiz(indices[0])
+    for inicio in range(0, len(huellas), BLOQUE_COMPARACION):
+        similitud = huellas[inicio:inicio + BLOQUE_COMPARACION] @ huellas.T
+        for a, b in zip(*np.where(similitud >= UMBRAL_CASI_COPIA)):
+            if inicio + a != b:
+                padre[raiz(inicio + a)] = raiz(b)
     grupo = np.array([raiz(i) for i in range(len(y))])
-    # reparto por clase: grupos completos a test / val / train
-    rng = np.random.default_rng(args.semilla)
-    split = np.full(len(y), "train", dtype=object)
-    for c in sorted(set(y.tolist())):
-        gs = np.unique(grupo[(y == c) & ~quitar]); rng.shuffle(gs)
-        total = ((y == c) & ~quitar).sum(); acum = 0
-        for g in gs:
-            m = (grupo == g) & ~quitar
-            if acum < args.frac_test * total:
-                split[m] = "test"
-            elif acum < (args.frac_test + args.frac_val) * total:
-                split[m] = "val"
-            acum += m.sum()
-    for s in ("train", "val", "test"):
-        m = (split == s) & ~quitar
-        np.savez(CACHE / f"usuario_{s}.npz", X=X[m], y=y[m], vid=np.array([f"usuario/g{g}" for g in grupo[m]]))
-        print(f"usuario_{s}: {m.sum()} imágenes, {len(set(grupo[m]))} grupos, por clase {np.bincount(y[m], minlength=7)}")
-    print(f"descartadas: {quitar.sum()} ({es_video.sum()} frames del video + {(quitar & ~es_video).sum()} casi copias de pruebas)")
+
+    # --- 3.5 Reparto por clase: grupos completos a test, luego a val, y el resto a train ---
+    rng = np.random.default_rng(SEMILLA)
+    conjunto = np.full(len(y), "train", dtype=object)
+    for clase in sorted(set(y.tolist())):
+        grupos_clase = np.unique(grupo[(y == clase) & ~quitar])
+        rng.shuffle(grupos_clase)
+        total = ((y == clase) & ~quitar).sum()
+        acumulado = 0
+        for g in grupos_clase:
+            del_grupo = (grupo == g) & ~quitar
+            if acumulado < FRACCION_PRUEBA * total:
+                conjunto[del_grupo] = "test"
+            elif acumulado < (FRACCION_PRUEBA + FRACCION_VALIDACION) * total:
+                conjunto[del_grupo] = "val"
+            acumulado += del_grupo.sum()
+
+    # --- 3.6 Guardado ---
+    for nombre in ("train", "val", "test"):
+        m = (conjunto == nombre) & ~quitar
+        np.savez(CARPETA_SALIDA / f"usuario_{nombre}.npz", X=X[m], y=y[m],
+                 vid=np.array([f"usuario/g{g}" for g in grupo[m]]))
+        print(f"usuario_{nombre}: {m.sum()} imágenes, {len(set(grupo[m]))} grupos, "
+              f"por clase {np.bincount(y[m], minlength=NUMERO_CLASES_MODELO)}")
+    print(f"descartadas: {quitar.sum()} ({es_frame_video.sum()} frames del video + "
+          f"{(quitar & ~es_frame_video).sum()} casi copias de pruebas)")
 
 
 if __name__ == "__main__":
